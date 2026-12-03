@@ -63,7 +63,7 @@ export default async function BenefitsPage() {
             return (
               <div key={t.id}>
                 <div className="h-2 overflow-hidden rounded-full bg-white/[0.07]">
-                  <div className="h-full rounded-full bg-[linear-gradient(90deg,#b8934a,#ead29c)]" style={{ width: `${Math.max(0, Math.min(1, fill)) * 100}%` }} />
+                  <div className="h-full rounded-full bg-[linear-gradient(90deg,#d97706,#fbbf24)]" style={{ width: `${Math.max(0, Math.min(1, fill)) * 100}%` }} />
                 </div>
                 <p className="mt-2 flex justify-between text-xs">
                   <span className={cn("font-semibold", i <= currentIndex ? "text-gold-ink" : "text-ink-3")}>{t.name}</span>
@@ -86,7 +86,7 @@ export default async function BenefitsPage() {
               className={cn(
                 "relative flex flex-col rounded-card border p-6",
                 current
-                  ? "border-[rgb(216_181_109/0.4)] bg-[linear-gradient(160deg,rgb(216_181_109/0.12),rgb(13_22_40/0.9)_55%)] shadow-[0_30px_60px_-30px_rgb(216_181_109/0.35)]"
+                  ? "border-[rgb(245_158_11/0.4)] bg-[linear-gradient(160deg,rgb(245_158_11/0.12),rgb(13_22_40/0.9)_55%)] shadow-[0_30px_60px_-30px_rgb(245_158_11/0.35)]"
                   : "border-line bg-surface/70",
               )}
             >

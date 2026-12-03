@@ -223,7 +223,7 @@ export function RewardEditor({ reward }: { reward: Reward | null }) {
                 onClick={() => setImage(src)}
                 className={cn(
                   "relative aspect-[4/3] overflow-hidden rounded-xl border-2 transition",
-                  image === src ? "border-brand shadow-[0_0_0_3px_rgb(47_107_255/0.25)]" : "border-transparent opacity-70 hover:opacity-100",
+                  image === src ? "border-brand shadow-[0_0_0_3px_rgb(37_99_255/0.25)]" : "border-transparent opacity-70 hover:opacity-100",
                 )}
               >
                 <Image src={src} alt="" fill sizes="140px" className="object-cover" />

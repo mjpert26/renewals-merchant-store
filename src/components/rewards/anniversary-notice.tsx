@@ -21,7 +21,7 @@ export function AnniversaryNotice({ points }: { points: number }) {
   return (
     <div
       role="status"
-      className="relative flex items-start gap-3.5 overflow-hidden rounded-[20px] border border-[rgb(216_181_109/0.25)] bg-[linear-gradient(100deg,rgb(216_181_109/0.14),rgb(47_107_255/0.08)_60%,transparent)] p-4 sm:items-center sm:gap-4 sm:p-5"
+      className="relative flex items-start gap-3.5 overflow-hidden rounded-[20px] border border-[rgb(245_158_11/0.25)] bg-[linear-gradient(100deg,rgb(245_158_11/0.14),rgb(37_99_255/0.08)_60%,transparent)] p-4 sm:items-center sm:gap-4 sm:p-5"
     >
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gold-soft text-gold-ink sm:h-11 sm:w-11 sm:rounded-2xl" aria-hidden>
         <PartyPopper className="h-[18px] w-[18px] sm:h-5 sm:w-5" />

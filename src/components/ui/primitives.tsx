@@ -51,7 +51,7 @@ export function PageHeader({
     <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div className="min-w-0">
         {eyebrow && <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-brand-ink">{eyebrow}</p>}
-        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">{title}</h1>
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">{title}</h1>
         {description && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-2">{description}</p>}
       </div>
       {action}
@@ -63,8 +63,8 @@ type Tone = "neutral" | "brand" | "gold" | "success" | "warn" | "danger";
 
 const TONES: Record<Tone, string> = {
   neutral: "bg-surface-3 text-ink-2 border-line",
-  brand: "bg-brand-soft text-brand-ink border-[rgb(47_107_255/0.25)]",
-  gold: "bg-gold-soft text-gold-ink border-[rgb(216_181_109/0.28)]",
+  brand: "bg-brand-soft text-brand-ink border-[rgb(37_99_255/0.25)]",
+  gold: "bg-gold-soft text-gold-ink border-[rgb(245_158_11/0.28)]",
   success: "bg-success-soft text-success border-[rgb(60_207_145/0.25)]",
   warn: "bg-warn-soft text-warn border-[rgb(242_184_75/0.25)]",
   danger: "bg-danger-soft text-danger border-[rgb(244_113_116/0.25)]",
@@ -136,11 +136,11 @@ export function Notice({
   className?: string;
 }) {
   const tones = {
-    brand: "border-[rgb(47_107_255/0.25)] bg-brand-soft/60 text-brand-ink",
+    brand: "border-[rgb(37_99_255/0.25)] bg-brand-soft/60 text-brand-ink",
     warn: "border-[rgb(242_184_75/0.25)] bg-warn-soft text-warn",
     danger: "border-[rgb(244_113_116/0.3)] bg-danger-soft text-danger",
     success: "border-[rgb(60_207_145/0.25)] bg-success-soft text-success",
-    gold: "border-[rgb(216_181_109/0.28)] bg-gold-soft text-gold-ink",
+    gold: "border-[rgb(245_158_11/0.28)] bg-gold-soft text-gold-ink",
   } as const;
   return (
     <div className={cn("flex items-start gap-3 rounded-2xl border px-4 py-3.5", tones[tone], className)} role="status">
@@ -179,8 +179,8 @@ export function Progress({
         className={cn(
           "h-full rounded-full transition-[width] duration-700 ease-out",
           tone === "gold"
-            ? "bg-[linear-gradient(90deg,#b8934a,#ead29c)]"
-            : "bg-[linear-gradient(90deg,#2f6bff,#7aa2ff)]",
+            ? "bg-[linear-gradient(90deg,#d97706,#fbbf24)]"
+            : "bg-[linear-gradient(90deg,#2563ff,#60a5fa)]",
         )}
         style={{ width: `${pct}%` }}
       />

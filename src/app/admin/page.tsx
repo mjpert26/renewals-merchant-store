@@ -8,6 +8,8 @@ import { listAudit } from "@/lib/domain/audit";
 import { Card, PageHeader, SectionHeader, Stat, Notice, EmptyState } from "@/components/ui/primitives";
 import { ClaimStatusBadge } from "@/components/rewards/claim-status";
 import { RunJobsButton } from "@/components/admin/run-jobs-button";
+import { ResetDemoButton } from "@/components/admin/reset-demo-button";
+import { isDemoMode } from "@/lib/env";
 import { formatPoints, relativeDays, formatDateTime } from "@/lib/utils";
 
 export const metadata = { title: "Dashboard" };
@@ -26,7 +28,12 @@ export default async function AdminDashboard() {
         eyebrow="Rewards admin"
         title={`Good to see you, ${user.name.split(" ")[0]}`}
         description="Program health, the fulfillment queue and recent changes."
-        action={<RunJobsButton />}
+        action={
+          <div className="flex flex-wrap gap-2">
+            {isDemoMode() && <ResetDemoButton />}
+            <RunJobsButton />
+          </div>
+        }
       />
 
       <Card className="mb-6 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-5">

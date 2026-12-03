@@ -7,11 +7,11 @@ type Size = "sm" | "md" | "lg" | "icon";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-brand text-white shadow-[0_8px_24px_-8px_rgb(47_107_255/0.7),inset_0_1px_0_rgb(255_255_255/0.18)] hover:bg-brand-hover active:translate-y-px",
+    "bg-brand text-white shadow-[0_8px_24px_-8px_rgb(37_99_255/0.7),inset_0_1px_0_rgb(255_255_255/0.18)] hover:bg-brand-hover active:translate-y-px",
   secondary: "bg-surface-3 text-ink hover:bg-[#1e2d4c] shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]",
   outline: "border border-line-strong text-ink hover:bg-surface-2 hover:border-[rgb(148_170_214/0.3)]",
   ghost: "text-ink-2 hover:text-ink hover:bg-surface-2",
-  gold: "bg-gold text-[#1b1406] hover:bg-gold-ink shadow-[0_8px_24px_-10px_rgb(216_181_109/0.6)]",
+  gold: "bg-gold text-[#1b1406] hover:bg-gold-ink shadow-[0_8px_24px_-10px_rgb(245_158_11/0.6)]",
   danger: "bg-danger-soft text-danger hover:bg-[rgb(244_113_116/0.2)] border border-[rgb(244_113_116/0.25)]",
 };
 

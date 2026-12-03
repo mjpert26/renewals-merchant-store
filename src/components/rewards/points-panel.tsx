@@ -28,15 +28,19 @@ export function PointsPanel(props: PointsPanelProps) {
   return (
     <section
       aria-labelledby="points-heading"
-      className="relative isolate overflow-hidden rounded-[24px] border border-[rgb(120_150_220/0.18)] bg-[linear-gradient(160deg,#0f1b36_0%,#0a1328_55%,#08101f_100%)] shadow-[0_40px_80px_-40px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.06)]"
+      className="relative isolate overflow-hidden rounded-[24px] border border-[rgb(120_150_220/0.18)] bg-[linear-gradient(160deg,#10254a_0%,#0a1628_55%,#081224_100%)] shadow-[0_40px_80px_-40px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.06)]"
     >
       <div className="pointer-events-none absolute inset-0 -z-10 isolate opacity-50" aria-hidden>
-        <DarkVeil color="#2f6bff" speed={0.18} brightness={0.32} glow={0.15} grain={0.02} mouseInteraction={false} quality={0.45} />
+        <DarkVeil color="#2563ff" speed={0.18} brightness={0.32} glow={0.15} grain={0.02} mouseInteraction={false} quality={0.45} />
         {/* Tints the veil's luminance into the brand blue so it never reads as grey. */}
         <div className="absolute inset-0 bg-[#2457e6] mix-blend-color" />
       </div>
       <div
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_85%_at_88%_18%,rgb(47_107_255/0.28),transparent_70%),linear-gradient(90deg,#0a1328_0%,rgb(10_19_40/0.85)_45%,rgb(10_19_40/0.5)_100%)]"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_85%_at_88%_18%,rgb(37_99_255/0.28),transparent_70%),linear-gradient(90deg,#0a1628_0%,rgb(10_22_40/0.85)_45%,rgb(10_22_40/0.45)_100%)]"
+        aria-hidden
+      />
+      <div
+        className="bg-grid pointer-events-none absolute inset-0 -z-10 [mask-image:radial-gradient(90%_90%_at_80%_20%,#000,transparent)]"
         aria-hidden
       />
 

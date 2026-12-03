@@ -22,9 +22,9 @@ const FINISHES: Record<TierId, { background: string; foil: string; label: string
   gold: {
     background:
       "radial-gradient(120% 140% at 0% 0%, #2a3a63 0%, #121d38 48%, #070d1c 100%)",
-    foil: "linear-gradient(115deg, #a8823f 0%, #ead29c 42%, #b8934a 70%, #f3e2b8 100%)",
+    foil: "linear-gradient(115deg, #b45309 0%, #fbbf24 42%, #d97706 70%, #fde68a 100%)",
     label: "Gold Member",
-    ink: "#ead29c",
+    ink: "#fbbf24",
   },
   platinum: {
     background:
@@ -134,7 +134,7 @@ export function MembershipCard({ tier, businessName, memberName, memberSince, me
           aria-hidden
         >
           <div className="flex items-start justify-between">
-            <BrandMark className="h-8 w-8" />
+            <BrandMark className="h-9 drop-shadow-[0_2px_6px_rgb(0_0_0/0.35)]" />
             <span
               className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#1b1406]"
               style={{ background: finish.foil }}

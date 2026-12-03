@@ -49,6 +49,18 @@ export function getDb(): DB {
   return globalForDb.__rewardsDb;
 }
 
+/**
+ * Deletes the demo database and recreates it from the fixture. Demo mode only;
+ * callers must check permissions.
+ */
+export function resetDatabase(): DB {
+  const file = dbPath();
+  globalForDb.__rewardsDb?.close();
+  globalForDb.__rewardsDb = undefined;
+  for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(file + suffix, { force: true });
+  return getDb();
+}
+
 export function newId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 }

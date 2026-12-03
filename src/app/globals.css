@@ -1,36 +1,39 @@
 @import "tailwindcss";
 
-/* Big Think Rewards design tokens. Deep navy base, layered slate surfaces,
-   electric blue for primary actions, restrained gold for membership status. */
+/* Big Think Rewards design tokens, aligned with bigthinkcapital.com:
+   navy #0a1628 / #0f2040, blue #1a4fdb / #2563ff, gold #f59e0b / #fbbf24,
+   Sora for display type and DM Sans for text. */
 @theme {
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #060b17;
-  --color-canvas-raised: #0a1222;
-  --color-surface: #0d1628;
-  --color-surface-2: #121d33;
-  --color-surface-3: #182540;
-  --color-line: rgb(148 170 214 / 0.11);
-  --color-line-strong: rgb(148 170 214 / 0.2);
+  --color-canvas: #07101f;
+  --color-canvas-raised: #0a1628;
+  --color-surface: #0d1b33;
+  --color-surface-2: #11233f;
+  --color-surface-3: #162b4c;
+  --color-line: rgb(140 170 230 / 0.12);
+  --color-line-strong: rgb(140 170 230 / 0.22);
 
-  --color-ink: #f3f6fd;
-  --color-ink-2: #aab6cf;
-  --color-ink-3: #74829f;
+  --color-ink: #f8faff;
+  --color-ink-2: #b4c0d8;
+  --color-ink-3: #7d8ba7;
 
-  --color-brand: #2f6bff;
-  --color-brand-hover: #4b80ff;
-  --color-brand-soft: rgb(47 107 255 / 0.14);
-  --color-brand-ink: #8fb0ff;
+  --color-brand: #2563ff;
+  --color-brand-hover: #3b74ff;
+  --color-brand-deep: #1a4fdb;
+  --color-brand-soft: rgb(37 99 255 / 0.14);
+  --color-brand-ink: #7cb2ff;
 
-  --color-gold: #d8b56d;
-  --color-gold-soft: rgb(216 181 109 / 0.14);
-  --color-gold-ink: #ead29c;
+  --color-gold: #f59e0b;
+  --color-gold-soft: rgb(245 158 11 / 0.14);
+  --color-gold-ink: #fbbf24;
 
   --color-success: #3ccf91;
   --color-success-soft: rgb(60 207 145 / 0.13);
-  --color-warn: #f2b84b;
-  --color-warn-soft: rgb(242 184 75 / 0.13);
+  --color-warn: #fb923c;
+  --color-warn-soft: rgb(251 146 60 / 0.13);
   --color-danger: #f47174;
   --color-danger-soft: rgb(244 113 116 / 0.13);
 
@@ -74,8 +77,8 @@ html {
 
 body {
   background:
-    radial-gradient(1200px 600px at 75% -10%, rgb(47 107 255 / 0.10), transparent 60%),
-    radial-gradient(900px 500px at -10% 10%, rgb(47 107 255 / 0.05), transparent 60%),
+    radial-gradient(1200px 600px at 75% -10%, rgb(37 99 255 / 0.10), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgb(37 99 255 / 0.05), transparent 60%),
     var(--color-canvas);
   background-attachment: fixed;
   color: var(--color-ink);
@@ -83,7 +86,7 @@ body {
 }
 
 ::selection {
-  background: rgb(47 107 255 / 0.45);
+  background: rgb(37 99 255 / 0.45);
   color: white;
 }
 
@@ -92,6 +95,23 @@ body {
   outline: 2px solid var(--color-brand-ink);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* Display type follows the bigthinkcapital.com headline style. */
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Subtle blueprint grid used on the website's hero, reused on feature panels. */
+.bg-grid {
+  background-image:
+    linear-gradient(rgb(140 170 230 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(140 170 230 / 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
 
 .num {

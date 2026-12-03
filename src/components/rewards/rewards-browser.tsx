@@ -156,7 +156,7 @@ export function RewardsBrowser({ items, available }: { items: Item[]; available:
                 className={cn(
                   "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[13px] font-semibold transition-colors",
                   active
-                    ? "border-transparent bg-brand text-white shadow-[0_6px_18px_-8px_rgb(47_107_255/0.8)]"
+                    ? "border-transparent bg-brand text-white shadow-[0_6px_18px_-8px_rgb(37_99_255/0.8)]"
                     : "border-line-strong text-ink-2 hover:border-[rgb(148_170_214/0.32)] hover:text-ink",
                 )}
               >

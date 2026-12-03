@@ -146,7 +146,7 @@ export function AppShell({
         </nav>
         <div className="border-t border-line p-4">
           {area === "merchant" ? (
-            <div className="rounded-2xl border border-[rgb(216_181_109/0.2)] bg-[linear-gradient(135deg,rgb(216_181_109/0.12),rgb(216_181_109/0.02))] p-4">
+            <div className="rounded-2xl border border-[rgb(245_158_11/0.2)] bg-[linear-gradient(135deg,rgb(245_158_11/0.12),rgb(245_158_11/0.02))] p-4">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-gold-ink">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden /> Renewing soon?
               </p>
@@ -186,7 +186,7 @@ export function AppShell({
                   className="flex h-10 items-center gap-2 rounded-full border border-line bg-surface/70 px-3.5 text-[13px] transition-colors hover:border-line-strong"
                   aria-label={`${formatPoints(account.points)} points available. View points activity.`}
                 >
-                  <span className="h-2 w-2 rounded-full bg-gold shadow-[0_0_10px_rgb(216_181_109/0.8)]" aria-hidden />
+                  <span className="h-2 w-2 rounded-full bg-gold shadow-[0_0_10px_rgb(245_158_11/0.8)]" aria-hidden />
                   <span className="num font-semibold text-ink">{formatPoints(account.points)}</span>
                   <span className="text-ink-3">pts</span>
                 </Link>

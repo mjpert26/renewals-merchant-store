@@ -1,40 +1,42 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
+/** The Big Think Capital "b" mark, taken from the official logo artwork. */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 40" className={cn("h-9 w-9", className)} aria-hidden>
-      <defs>
-        <linearGradient id="btc-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#4b80ff" />
-          <stop offset="1" stopColor="#1f4fd6" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="11" fill="url(#btc-mark)" />
-      <rect x="0.5" y="0.5" width="39" height="39" rx="10.5" fill="none" stroke="white" strokeOpacity="0.18" />
-      <text
-        x="20"
-        y="25"
-        textAnchor="middle"
-        fontFamily="ui-sans-serif, system-ui, sans-serif"
-        fontWeight="800"
-        fontSize="12.5"
-        letterSpacing="0.4"
-        fill="white"
-      >
-        BTC
-      </text>
-    </svg>
+    <Image
+      src="/images/brand/btc-mark.png"
+      alt=""
+      width={160}
+      height={256}
+      priority
+      aria-hidden
+      className={cn("h-9 w-auto select-none", className)}
+    />
   );
 }
 
+/**
+ * Mark, divider and stacked wordmark, mirroring the official horizontal logo.
+ * The wordmark is set in white so it stays legible on the navy UI.
+ */
 export function BrandLockup({ subtitle = "Rewards", className }: { subtitle?: string; className?: string }) {
   return (
-    <div className={cn("flex items-center gap-3", className)}>
-      <BrandMark />
-      <div className="leading-tight">
-        <p className="text-[15px] font-bold tracking-[-0.01em] text-ink">Big Think Capital</p>
-        <p className="text-xs font-medium text-ink-3">{subtitle}</p>
-      </div>
+    <div className={cn("flex items-center gap-2.5", className)}>
+      <BrandMark className="h-10" />
+      <span className="h-9 w-px bg-white/20" aria-hidden />
+      <p className="font-display text-[12.5px] font-extrabold uppercase leading-[1.02] tracking-[0.01em] text-white">
+        Big
+        <br />
+        Think
+        <br />
+        Capital
+      </p>
+      {subtitle && (
+        <span className="ml-1.5 whitespace-nowrap rounded-full border border-[rgb(245_158_11/0.35)] bg-gold-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-gold-ink">
+          {subtitle}
+        </span>
+      )}
     </div>
   );
 }

@@ -51,7 +51,7 @@ async function claimCount(page: Page) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
 
@@ -173,6 +173,17 @@ async function main() {
   } else {
     console.log("· Skipping authenticated webhook checks (set E2E_WEBHOOK_SECRET)");
   }
+
+  // ---- Demo reset restores the fixture ----
+  await signIn(context, "usr_alyssa");
+  await page.goto(`${base}/admin`);
+  await page.getByRole("button", { name: "Reset demo data" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reset data" }).click();
+  await page.getByLabel(/Notifications/).getByText("Demo data restored").waitFor({ timeout: 15000 });
+  await signIn(context, "usr_jordan");
+  await page.goto(`${base}/`);
+  await visible(page.getByRole("heading", { name: /Welcome back/ }));
+  check("Reset demo data restores the original balance", (await headerPoints(page)) === 5250);
 
   await browser.close();
   console.log(failures ? `\n${failures} check(s) failed` : "\nAll end-to-end checks passed");

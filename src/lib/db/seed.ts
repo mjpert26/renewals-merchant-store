@@ -17,9 +17,20 @@ import type { RedemptionStatus } from "@/lib/domain/types";
 //   available 5,250 · pending 3,200 · lifetime earned 7,750 · redeemed 2,500 · Gold
 
 const SYSTEM: Actor = { id: "system", name: "Funding import (demo)" };
+
+// The fixture was written as of this date. Every fixture date is moved forward
+// by the whole days elapsed since then, so the demo always reads as current
+// (pending points still pending, the anniversary still recent).
+const FIXTURE_WRITTEN_AT = Date.parse("2026-10-20T12:00:00.000Z");
+
+function at(iso: string): string {
+  const shiftDays = Math.floor((Date.now() - FIXTURE_WRITTEN_AT) / 86_400_000);
+  return new Date(Date.parse(iso) + shiftDays * 86_400_000).toISOString();
+}
 const ALYSSA: Actor = { id: "usr_alyssa", name: "Alyssa Moreno" };
 
-const MERCHANTS = [
+function merchants() {
+  return [
   {
     id: "mer_coastal",
     business_name: "Coastal Kitchen & Co.",
@@ -30,7 +41,7 @@ const MERCHANTS = [
     city: "Charleston",
     state: "SC",
     industry: "Restaurant",
-    member_since: "2025-08-12T15:00:00.000Z",
+    member_since: at("2025-08-12T15:00:00.000Z"),
     referral_code: "COASTAL-JR",
     account_manager: "Alyssa Moreno",
     external_ref: "DEMO-ACCT-10482",
@@ -45,7 +56,7 @@ const MERCHANTS = [
     city: "Portland",
     state: "ME",
     industry: "Bakery",
-    member_since: "2026-04-02T14:00:00.000Z",
+    member_since: at("2026-04-02T14:00:00.000Z"),
     referral_code: "HARBOR-PN",
     account_manager: "Devon Park",
     external_ref: "DEMO-ACCT-11207",
@@ -60,12 +71,13 @@ const MERCHANTS = [
     city: "Denver",
     state: "CO",
     industry: "Auto repair",
-    member_since: "2024-03-18T16:00:00.000Z",
+    member_since: at("2024-03-18T16:00:00.000Z"),
     referral_code: "SUMMIT-MB",
     account_manager: "Alyssa Moreno",
     external_ref: "DEMO-ACCT-09315",
   },
-];
+  ];
+}
 
 const USERS = [
   { id: "usr_jordan", email: "jordan@coastalkitchenco.com", name: "Jordan Reyes", role: "merchant", title: "Owner", merchant_id: "mer_coastal" },
@@ -189,10 +201,10 @@ export function seedDemoData(db: DB) {
   db.transaction(() => {
     db.prepare("INSERT INTO program_settings (id, value, updated_at, updated_by) VALUES (1, ?, ?, ?)").run(
       JSON.stringify(DEFAULT_SETTINGS),
-      "2025-07-01T12:00:00.000Z",
+      at("2025-07-01T12:00:00.000Z"),
       "Program launch defaults",
     );
-    for (const m of MERCHANTS) {
+    for (const m of merchants()) {
       db.prepare(
         `INSERT INTO merchants (id, business_name, owner_first_name, owner_last_name, email, phone, city, state, industry, member_since,
           referral_code, account_manager, external_ref, created_at)
@@ -209,11 +221,11 @@ export function seedDemoData(db: DB) {
 
     // ---- Coastal Kitchen & Co. ----
     const jordan: Actor = { id: "usr_jordan", name: "Jordan Reyes" };
-    const c1 = fund(db, "mer_coastal", "DEMO-FUND-2025-0812", "initial", 60000, "2025-08-12T15:00:00.000Z");
-    releaseFundingEvent(db, c1.id, SYSTEM, "2025-10-14T13:00:00.000Z");
-    const c2 = fund(db, "mer_coastal", "DEMO-FUND-2026-0120", "renewal", 85000, "2026-01-20T15:00:00.000Z");
-    releaseFundingEvent(db, c2.id, SYSTEM, "2026-03-24T13:00:00.000Z");
-    const c3 = fund(db, "mer_coastal", "DEMO-FUND-2026-0506", "renewal", 117500, "2026-05-06T15:00:00.000Z");
+    const c1 = fund(db, "mer_coastal", "DEMO-FUND-2025-0812", "initial", 60000, at("2025-08-12T15:00:00.000Z"));
+    releaseFundingEvent(db, c1.id, SYSTEM, at("2025-10-14T13:00:00.000Z"));
+    const c2 = fund(db, "mer_coastal", "DEMO-FUND-2026-0120", "renewal", 85000, at("2026-01-20T15:00:00.000Z"));
+    releaseFundingEvent(db, c2.id, SYSTEM, at("2026-03-24T13:00:00.000Z"));
+    const c3 = fund(db, "mer_coastal", "DEMO-FUND-2026-0506", "renewal", 117500, at("2026-05-06T15:00:00.000Z"));
     redeem(
       db,
       "mer_coastal",
@@ -222,20 +234,20 @@ export function seedDemoData(db: DB) {
       0,
       { deliveryEmail: "jordan@coastalkitchenco.com" },
       [
-        ["requested", "2026-06-10T17:20:00.000Z"],
-        ["fulfilled", "2026-06-11T14:05:00.000Z"],
+        ["requested", at("2026-06-10T17:20:00.000Z")],
+        ["fulfilled", at("2026-06-11T14:05:00.000Z")],
       ],
     );
-    releaseFundingEvent(db, c3.id, SYSTEM, "2026-07-08T13:00:00.000Z");
+    releaseFundingEvent(db, c3.id, SYSTEM, at("2026-07-08T13:00:00.000Z"));
     const ref = submitReferral(
       db,
       "mer_coastal",
       { businessName: "Palmetto Print Shop", ownerName: "Dana Whitaker", contact: "(843) 555-0177", consent: true },
       jordan,
     );
-    backdateReferral(db, ref.id, "2026-06-02T16:00:00.000Z");
-    updateReferralStatus(db, ref.id, "funded", ALYSSA, "2026-07-22T15:30:00.000Z");
-    awardMilestone(db, "mer_coastal", "anniversary_1", settings, "2026-08-12T15:00:00.000Z");
+    backdateReferral(db, ref.id, at("2026-06-02T16:00:00.000Z"));
+    updateReferralStatus(db, ref.id, "funded", ALYSSA, at("2026-07-22T15:30:00.000Z"));
+    awardMilestone(db, "mer_coastal", "anniversary_1", settings, at("2026-08-12T15:00:00.000Z"));
     redeem(
       db,
       "mer_coastal",
@@ -253,26 +265,26 @@ export function seedDemoData(db: DB) {
         },
       },
       [
-        ["requested", "2026-08-20T18:45:00.000Z"],
-        ["processing", "2026-08-21T13:10:00.000Z"],
-        ["shipped", "2026-08-22T20:00:00.000Z", "UPS 1Z 84V 2E1 03 5521 7790"],
-        ["fulfilled", "2026-08-26T19:30:00.000Z"],
+        ["requested", at("2026-08-20T18:45:00.000Z")],
+        ["processing", at("2026-08-21T13:10:00.000Z")],
+        ["shipped", at("2026-08-22T20:00:00.000Z"), "UPS 1Z 84V 2E1 03 5521 7790"],
+        ["fulfilled", at("2026-08-26T19:30:00.000Z")],
       ],
     );
-    fund(db, "mer_coastal", "DEMO-FUND-2026-0915", "renewal", 160000, "2026-09-15T15:00:00.000Z");
+    fund(db, "mer_coastal", "DEMO-FUND-2026-0915", "renewal", 160000, at("2026-09-15T15:00:00.000Z"));
     const ref2 = submitReferral(
       db,
       "mer_coastal",
       { businessName: "Marsh Hen Coffee Roasters", ownerName: "Eli Brooks", contact: "eli@marshhencoffee.com", consent: true },
       jordan,
     );
-    backdateReferral(db, ref2.id, "2026-10-06T14:00:00.000Z");
-    db.prepare("UPDATE referrals SET status = 'in_review', updated_at = ? WHERE id = ?").run("2026-10-09T15:00:00.000Z", ref2.id);
+    backdateReferral(db, ref2.id, at("2026-10-06T14:00:00.000Z"));
+    db.prepare("UPDATE referrals SET status = 'in_review', updated_at = ? WHERE id = ?").run(at("2026-10-09T15:00:00.000Z"), ref2.id);
 
     // ---- Harbor Light Bakery ----
     const priya: Actor = { id: "usr_priya", name: "Priya Natarajan" };
-    const h1 = fund(db, "mer_harbor", "DEMO-FUND-2026-0402", "initial", 45000, "2026-04-02T14:00:00.000Z");
-    releaseFundingEvent(db, h1.id, SYSTEM, "2026-06-05T13:00:00.000Z");
+    const h1 = fund(db, "mer_harbor", "DEMO-FUND-2026-0402", "initial", 45000, at("2026-04-02T14:00:00.000Z"));
+    releaseFundingEvent(db, h1.id, SYSTEM, at("2026-06-05T13:00:00.000Z"));
     redeem(
       db,
       "mer_harbor",
@@ -280,18 +292,18 @@ export function seedDemoData(db: DB) {
       "cafe-gift-card",
       0,
       { deliveryEmail: "priya@harborlightbakery.com" },
-      [["requested", "2026-10-18T12:15:00.000Z"]],
+      [["requested", at("2026-10-18T12:15:00.000Z")]],
     );
 
     // ---- Summit Ridge Auto Care ----
     const marcus: Actor = { id: "usr_marcus", name: "Marcus Bell" };
-    const s1 = fund(db, "mer_summit", "DEMO-FUND-2024-0318", "initial", 150000, "2024-03-18T16:00:00.000Z");
-    releaseFundingEvent(db, s1.id, SYSTEM, "2024-05-20T13:00:00.000Z");
-    const s2 = fund(db, "mer_summit", "DEMO-FUND-2024-0916", "renewal", 200000, "2024-09-16T16:00:00.000Z");
-    releaseFundingEvent(db, s2.id, SYSTEM, "2024-11-18T13:00:00.000Z");
-    awardMilestone(db, "mer_summit", "anniversary_1", settings, "2025-03-18T16:00:00.000Z");
-    const s3 = fund(db, "mer_summit", "DEMO-FUND-2025-0414", "renewal", 250000, "2025-04-14T16:00:00.000Z");
-    releaseFundingEvent(db, s3.id, SYSTEM, "2025-06-16T13:00:00.000Z");
+    const s1 = fund(db, "mer_summit", "DEMO-FUND-2024-0318", "initial", 150000, at("2024-03-18T16:00:00.000Z"));
+    releaseFundingEvent(db, s1.id, SYSTEM, at("2024-05-20T13:00:00.000Z"));
+    const s2 = fund(db, "mer_summit", "DEMO-FUND-2024-0916", "renewal", 200000, at("2024-09-16T16:00:00.000Z"));
+    releaseFundingEvent(db, s2.id, SYSTEM, at("2024-11-18T13:00:00.000Z"));
+    awardMilestone(db, "mer_summit", "anniversary_1", settings, at("2025-03-18T16:00:00.000Z"));
+    const s3 = fund(db, "mer_summit", "DEMO-FUND-2025-0414", "renewal", 250000, at("2025-04-14T16:00:00.000Z"));
+    releaseFundingEvent(db, s3.id, SYSTEM, at("2025-06-16T13:00:00.000Z"));
     redeem(
       db,
       "mer_summit",
@@ -303,9 +315,9 @@ export function seedDemoData(db: DB) {
         shippingAddress: { recipient: "Marcus Bell", line1: "2250 S Broadway", city: "Denver", state: "CO", postalCode: "80210" },
       },
       [
-        ["requested", "2025-06-30T15:00:00.000Z"],
-        ["shipped", "2025-07-02T18:00:00.000Z", "FedEx 7781 2240 9913"],
-        ["fulfilled", "2025-07-05T17:00:00.000Z"],
+        ["requested", at("2025-06-30T15:00:00.000Z")],
+        ["shipped", at("2025-07-02T18:00:00.000Z"), "FedEx 7781 2240 9913"],
+        ["fulfilled", at("2025-07-05T17:00:00.000Z")],
       ],
     );
     redeem(
@@ -316,13 +328,13 @@ export function seedDemoData(db: DB) {
       0,
       { deliveryEmail: "marcus@summitridgeauto.com" },
       [
-        ["requested", "2025-12-05T19:00:00.000Z"],
-        ["fulfilled", "2025-12-08T15:00:00.000Z"],
+        ["requested", at("2025-12-05T19:00:00.000Z")],
+        ["fulfilled", at("2025-12-08T15:00:00.000Z")],
       ],
     );
-    awardMilestone(db, "mer_summit", "anniversary_2", settings, "2026-03-18T16:00:00.000Z");
-    const s4 = fund(db, "mer_summit", "DEMO-FUND-2026-0217", "renewal", 180000, "2026-02-17T16:00:00.000Z");
-    releaseFundingEvent(db, s4.id, SYSTEM, "2026-04-20T13:00:00.000Z");
+    awardMilestone(db, "mer_summit", "anniversary_2", settings, at("2026-03-18T16:00:00.000Z"));
+    const s4 = fund(db, "mer_summit", "DEMO-FUND-2026-0217", "renewal", 180000, at("2026-02-17T16:00:00.000Z"));
+    releaseFundingEvent(db, s4.id, SYSTEM, at("2026-04-20T13:00:00.000Z"));
     redeem(
       db,
       "mer_summit",
@@ -334,11 +346,11 @@ export function seedDemoData(db: DB) {
         shippingAddress: { recipient: "Marcus Bell", line1: "2250 S Broadway", city: "Denver", state: "CO", postalCode: "80210" },
       },
       [
-        ["requested", "2026-10-14T16:40:00.000Z"],
-        ["processing", "2026-10-15T14:00:00.000Z"],
+        ["requested", at("2026-10-14T16:40:00.000Z")],
+        ["processing", at("2026-10-15T14:00:00.000Z")],
       ],
     );
-    fund(db, "mer_summit", "DEMO-FUND-2026-1002", "renewal", 220000, "2026-10-02T16:00:00.000Z");
+    fund(db, "mer_summit", "DEMO-FUND-2026-1002", "renewal", 220000, at("2026-10-02T16:00:00.000Z"));
     requestCallback(db, "mer_summit", { topic: "Renewal or new funding", preferredTime: "Morning (9–12)", phone: "(303) 555-0164" });
   })();
 }

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Star } from "lucide-react";
 import { listDemoUsers, getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { getMerchantSummary } from "@/lib/domain/merchants";
@@ -23,13 +24,17 @@ export default async function LoginPage() {
   return (
     <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden overflow-hidden border-r border-line lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(80%_60%_at_30%_20%,rgb(47_107_255/0.25),transparent_70%)]" aria-hidden />
+        <div className="absolute inset-0 bg-[linear-gradient(160deg,#10254a,#0a1628_60%)]" aria-hidden />
+        <div className="bg-grid absolute inset-0 [mask-image:radial-gradient(80%_70%_at_30%_30%,#000,transparent)]" aria-hidden />
+        <div className="absolute inset-0 bg-[radial-gradient(80%_60%_at_30%_20%,rgb(37_99_255/0.25),transparent_70%)]" aria-hidden />
         <div className="relative flex h-full flex-col justify-between p-12">
           <BrandLockup subtitle="Client Rewards" />
           <div className="max-w-md">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold-ink">Big Think Rewards</p>
-            <h1 className="mt-3 text-[40px] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
-              Every funding earns more than capital.
+            <p className="inline-flex items-center gap-2 rounded-full border border-[rgb(245_158_11/0.4)] bg-gold-soft px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-gold-ink">
+              <Star className="h-3.5 w-3.5 fill-current" aria-hidden /> Big Think Rewards
+            </p>
+            <h1 className="mt-5 text-[44px] font-extrabold leading-[1.04] tracking-[-0.035em] text-white">
+              Every funding earns <span className="text-[#60a5fa]">more than capital.</span>
             </h1>
             <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
               Merchants earn points each time their business is funded, including every renewal, and redeem them for gift

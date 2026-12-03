@@ -27,7 +27,11 @@ The sign-in page lists every demo account; no password is needed.
 | Alyssa Moreno | Staff, Renewals Manager | Admin area |
 | Devon Park | Staff, Marketing Lead | Admin area |
 
-To start over with clean demo data: stop the server, run `npm run db:reset`, and start it again.
+To start over with clean demo data, sign in as a staff account and click **Reset demo data** on the admin dashboard. Locally you can also stop the server, run `npm run db:reset`, and start it again.
+
+Fixture dates are written relative to the day the data is seeded, so pending points, the anniversary banner and recent claims always read as current.
+
+For the Monday presentation, follow the run-sheet in [`docs/DEMO.md`](docs/DEMO.md).
 
 ## Deploying to Vercel
 
@@ -48,6 +52,8 @@ On Vercel the demo database is created in the function's temporary directory (`/
 | `npm test` | Domain behavior tests (ledger, redemption, idempotency, isolation) |
 | `npm run e2e` | Browser end-to-end checks against a running server (see header of `scripts/e2e.ts`) |
 | `npm run screenshots` | Full-page desktop and mobile screenshots plus overflow and console-error checks |
+
+The browser scripts use Playwright's bundled Chromium. To use a different Chromium build, set `PLAYWRIGHT_CHROMIUM_PATH`.
 | `npm run db:reset` | Recreate the demo database |
 
 ## Environment variables
@@ -125,8 +131,9 @@ Each event returns `created`, `duplicate` or `error`. Re-sending the same payloa
 
 ## Design system and components
 
-- Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Radix UI primitives, Lucide icons, Sonner toasts.
-- Design tokens live in `src/app/globals.css`: deep navy canvas, layered slate surfaces, electric blue actions and restrained gold for membership status.
+- Next.js 16.4.6 (App Router; upgraded from 16.4.2 to resolve published security advisories), React 19, TypeScript, Tailwind CSS 4, Radix UI primitives, Lucide icons, Sonner toasts.
+- Design tokens live in `src/app/globals.css` and follow bigthinkcapital.com: navy `#0a1628` and `#0f2040`, blue `#2563ff` and `#1a4fdb`, gold `#f59e0b` and `#fbbf24`, Sora for headings and DM Sans for text, and the site's blueprint grid texture on feature panels.
+- The "b" mark in `public/images/brand/btc-mark.png` is cut from the official logo artwork. The sidebar lockup sets the stacked wordmark in white so it stays legible on navy.
 - React Bits components in `src/components/reactbits`:
   - `Counter`: animated points balance with a screen-reader label.
   - `SpotlightCard`: lighting and depth on reward cards.

@@ -36,7 +36,7 @@ export default async function ClaimDetailPage({
       </Link>
 
       {justCreated && (
-        <div className="mb-6 animate-fade-up overflow-hidden rounded-[22px] border border-[rgb(60_207_145/0.25)] bg-[linear-gradient(120deg,rgb(60_207_145/0.14),rgb(47_107_255/0.06))] p-6 text-center sm:p-8">
+        <div className="mb-6 animate-fade-up overflow-hidden rounded-[22px] border border-[rgb(60_207_145/0.25)] bg-[linear-gradient(120deg,rgb(60_207_145/0.14),rgb(37_99_255/0.06))] p-6 text-center sm:p-8">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-success text-[#04150d] shadow-[0_0_0_8px_rgb(60_207_145/0.15)]" aria-hidden>
             <CheckCircle2 className="h-7 w-7" />
           </span>

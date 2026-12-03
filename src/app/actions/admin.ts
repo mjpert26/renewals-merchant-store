@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, resetDatabase } from "@/lib/db";
 import { requireAdmin, toActor } from "@/lib/auth/session";
 import { updateRedemptionStatus } from "@/lib/domain/redemptions";
 import { adjustPoints } from "@/lib/domain/merchants";
@@ -165,6 +165,19 @@ export async function runDailyJobsAction(): Promise<ActionResult<{ anniversaries
     });
     refresh();
     return { ok: true, data: { anniversaries } };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+/** Restores the demo fixture. Demo mode only; staff only. */
+export async function resetDemoDataAction(): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    if (!isDemoMode()) throw new DomainError("forbidden", "Resetting data is only available in demo mode.");
+    resetDatabase();
+    refresh();
+    return { ok: true, data: undefined };
   } catch (error) {
     return toActionError(error);
   }

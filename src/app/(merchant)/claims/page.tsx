@@ -105,7 +105,7 @@ export default async function ClaimsPage() {
           )}
 
           {account.available > 0 && (
-            <div className="flex flex-col items-start justify-between gap-4 rounded-card border border-line bg-[linear-gradient(110deg,rgb(47_107_255/0.12),transparent_60%)] p-5 sm:flex-row sm:items-center sm:p-6">
+            <div className="flex flex-col items-start justify-between gap-4 rounded-card border border-line bg-[linear-gradient(110deg,rgb(37_99_255/0.12),transparent_60%)] p-5 sm:flex-row sm:items-center sm:p-6">
               <div>
                 <p className="font-semibold text-ink">Ready for your next reward?</p>
                 <p className="mt-0.5 text-sm text-ink-2">

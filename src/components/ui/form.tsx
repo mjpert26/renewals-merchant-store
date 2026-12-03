@@ -123,7 +123,7 @@ export function Checkbox({
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         aria-invalid={invalid || undefined}
-        className="mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer rounded-[5px] border border-line-strong bg-canvas-raised accent-[#2f6bff]"
+        className="mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer rounded-[5px] border border-line-strong bg-canvas-raised accent-[#2563ff]"
       />
       <span>{children}</span>
     </label>

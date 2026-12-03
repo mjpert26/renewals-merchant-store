@@ -113,7 +113,7 @@ export const DEFAULT_SETTINGS: ProgramSettings = {
     },
   ],
   support: {
-    phone: "(212) 555-0148",
+    phone: "1-844-200-7201",
     sms: "(212) 555-0172",
     email: "rewards@bigthinkcapital.com",
     hours: "Mon–Fri, 9am–6pm ET",

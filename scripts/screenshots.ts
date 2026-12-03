@@ -53,7 +53,7 @@ async function overflowCheck(page: Page) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined });
   const routes = only.length ? ROUTES.filter((r) => only.includes(r.name)) : ROUTES;
   let problems = 0;
   for (const vp of VIEWPORTS) {

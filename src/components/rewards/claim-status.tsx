@@ -84,7 +84,7 @@ export function ClaimTimeline({ claim }: { claim: Redemption }) {
           <span
             className={cn(
               "absolute left-0 top-1 h-[15px] w-[15px] rounded-full border-2",
-              i === 0 ? "border-brand bg-brand shadow-[0_0_0_4px_rgb(47_107_255/0.18)]" : "border-line-strong bg-canvas",
+              i === 0 ? "border-brand bg-brand shadow-[0_0_0_4px_rgb(37_99_255/0.18)]" : "border-line-strong bg-canvas",
             )}
             aria-hidden
           />
