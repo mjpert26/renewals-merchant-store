@@ -15,7 +15,7 @@ import { formatPoints, relativeDays, formatDateTime } from "@/lib/utils";
 export const metadata = { title: "Dashboard" };
 
 export default async function AdminDashboard() {
-  const user = await requireAdminPage();
+  await requireAdminPage();
   const db = getDb();
   const m = programMetrics();
   const names = merchantNames();
@@ -26,7 +26,7 @@ export default async function AdminDashboard() {
     <>
       <PageHeader
         eyebrow="Rewards admin"
-        title={`Good to see you, ${user.name.split(" ")[0]}`}
+        title="Program overview"
         description="Program health, the fulfillment queue and recent changes."
         action={
           <div className="flex flex-wrap gap-2">

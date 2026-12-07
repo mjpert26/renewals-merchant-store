@@ -124,7 +124,7 @@ async function main() {
   check("Activity lists the redemption", await visible(page.getByText("Redeemed: Premium Headphones")));
 
   // ---- Admin fulfills the claim ----
-  await signIn(context, "usr_alyssa");
+  await signIn(context, "usr_renewals");
   await page.goto(`${base}/admin/claims`);
   await page.getByRole("row", { name: /Premium Headphones.*Coastal Kitchen/ }).getByRole("link", { name: "Manage" }).click();
   await page.getByRole("button", { name: "Mark delivered" }).click();
@@ -138,7 +138,7 @@ async function main() {
   check("Merchant sees the updated fulfillment status", headphones.includes("Delivered"), headphones.replace(/\s+/g, " "));
 
   // ---- Staff adjustment requires a reason and is audited ----
-  await signIn(context, "usr_alyssa");
+  await signIn(context, "usr_renewals");
   await page.goto(`${base}/admin/merchants/mer_harbor`);
   await page.getByRole("button", { name: "Adjust points" }).click();
   const adjust = page.getByRole("dialog", { name: "Adjust points" });
@@ -175,7 +175,7 @@ async function main() {
   }
 
   // ---- Demo reset restores the fixture ----
-  await signIn(context, "usr_alyssa");
+  await signIn(context, "usr_renewals");
   await page.goto(`${base}/admin`);
   await page.getByRole("button", { name: "Reset demo data" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Reset data" }).click();

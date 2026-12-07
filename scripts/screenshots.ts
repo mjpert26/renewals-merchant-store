@@ -22,13 +22,13 @@ const ROUTES: { name: string; path: string; user: string | null }[] = [
   { name: "benefits", path: "/benefits", user: "usr_jordan" },
   { name: "referrals", path: "/referrals", user: "usr_jordan" },
   { name: "help", path: "/help", user: "usr_jordan" },
-  { name: "admin", path: "/admin", user: "usr_alyssa" },
-  { name: "admin-claims", path: "/admin/claims", user: "usr_alyssa" },
-  { name: "admin-merchants", path: "/admin/merchants", user: "usr_alyssa" },
-  { name: "admin-merchant", path: "/admin/merchants/mer_coastal", user: "usr_alyssa" },
-  { name: "admin-rewards", path: "/admin/rewards", user: "usr_alyssa" },
-  { name: "admin-settings", path: "/admin/settings", user: "usr_alyssa" },
-  { name: "admin-audit", path: "/admin/audit", user: "usr_alyssa" },
+  { name: "admin", path: "/admin", user: "usr_renewals" },
+  { name: "admin-claims", path: "/admin/claims", user: "usr_renewals" },
+  { name: "admin-merchants", path: "/admin/merchants", user: "usr_renewals" },
+  { name: "admin-merchant", path: "/admin/merchants/mer_coastal", user: "usr_renewals" },
+  { name: "admin-rewards", path: "/admin/rewards", user: "usr_renewals" },
+  { name: "admin-settings", path: "/admin/settings", user: "usr_renewals" },
+  { name: "admin-audit", path: "/admin/audit", user: "usr_renewals" },
 ];
 
 const VIEWPORTS = [

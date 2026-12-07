@@ -24,8 +24,8 @@ The sign-in page lists every demo account; no password is needed.
 | Jordan Reyes, Coastal Kitchen & Co. | Merchant, Gold | Primary fixture: 5,250 available, 3,200 pending, 7,750 lifetime, 2,500 redeemed |
 | Priya Natarajan, Harbor Light Bakery | Merchant, Silver | Small balance, one claim awaiting fulfillment |
 | Marcus Bell, Summit Ridge Auto Care | Merchant, Platinum | Platinum rewards, an in-progress claim, an open callback request |
-| Alyssa Moreno | Staff, Renewals Manager | Admin area |
-| Devon Park | Staff, Marketing Lead | Admin area |
+| Renewals Manager | Staff | Admin area |
+| Marketing Lead | Staff | Admin area |
 
 To start over with clean demo data, sign in as a staff account and click **Reset demo data** on the admin dashboard. Locally you can also stop the server, run `npm run db:reset`, and start it again.
 

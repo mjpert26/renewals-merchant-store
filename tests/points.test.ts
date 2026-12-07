@@ -14,7 +14,7 @@ import { DomainError } from "@/lib/domain/errors";
 import type { Actor } from "@/lib/domain/audit";
 
 const JORDAN: Actor = { id: "usr_jordan", name: "Jordan Reyes" };
-const STAFF: Actor = { id: "usr_alyssa", name: "Alyssa Moreno" };
+const STAFF: Actor = { id: "usr_renewals", name: "Renewals Manager" };
 
 function freshDb(): DB {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rewards-test-"));

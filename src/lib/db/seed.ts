@@ -27,7 +27,7 @@ function at(iso: string): string {
   const shiftDays = Math.floor((Date.now() - FIXTURE_WRITTEN_AT) / 86_400_000);
   return new Date(Date.parse(iso) + shiftDays * 86_400_000).toISOString();
 }
-const ALYSSA: Actor = { id: "usr_alyssa", name: "Alyssa Moreno" };
+const RENEWALS_MANAGER: Actor = { id: "usr_renewals", name: "Renewals Manager" };
 
 function merchants() {
   return [
@@ -43,7 +43,7 @@ function merchants() {
     industry: "Restaurant",
     member_since: at("2025-08-12T15:00:00.000Z"),
     referral_code: "COASTAL-JR",
-    account_manager: "Alyssa Moreno",
+    account_manager: "Renewals Manager",
     external_ref: "DEMO-ACCT-10482",
   },
   {
@@ -58,7 +58,7 @@ function merchants() {
     industry: "Bakery",
     member_since: at("2026-04-02T14:00:00.000Z"),
     referral_code: "HARBOR-PN",
-    account_manager: "Devon Park",
+    account_manager: "Renewals Manager",
     external_ref: "DEMO-ACCT-11207",
   },
   {
@@ -73,7 +73,7 @@ function merchants() {
     industry: "Auto repair",
     member_since: at("2024-03-18T16:00:00.000Z"),
     referral_code: "SUMMIT-MB",
-    account_manager: "Alyssa Moreno",
+    account_manager: "Renewals Manager",
     external_ref: "DEMO-ACCT-09315",
   },
   ];
@@ -83,8 +83,8 @@ const USERS = [
   { id: "usr_jordan", email: "jordan@coastalkitchenco.com", name: "Jordan Reyes", role: "merchant", title: "Owner", merchant_id: "mer_coastal" },
   { id: "usr_priya", email: "priya@harborlightbakery.com", name: "Priya Natarajan", role: "merchant", title: "Owner", merchant_id: "mer_harbor" },
   { id: "usr_marcus", email: "marcus@summitridgeauto.com", name: "Marcus Bell", role: "merchant", title: "Owner", merchant_id: "mer_summit" },
-  { id: "usr_alyssa", email: "alyssa.moreno@bigthinkcapital.com", name: "Alyssa Moreno", role: "admin", title: "Renewals Manager", merchant_id: null },
-  { id: "usr_devon", email: "devon.park@bigthinkcapital.com", name: "Devon Park", role: "admin", title: "Marketing Lead", merchant_id: null },
+  { id: "usr_renewals", email: "renewals.manager@example.com", name: "Renewals Manager", role: "admin", title: "Staff · Renewals", merchant_id: null },
+  { id: "usr_marketing", email: "marketing.lead@example.com", name: "Marketing Lead", role: "admin", title: "Staff · Marketing", merchant_id: null },
 ];
 
 function seedCatalog(db: DB) {
@@ -191,7 +191,7 @@ function redeem(
   );
   backdate(db, redemption.id, history[0][1], { created: true });
   for (const [status, at, tracking] of history.slice(1)) {
-    updateRedemptionStatus(db, redemption.id, status, ALYSSA, { trackingInfo: tracking });
+    updateRedemptionStatus(db, redemption.id, status, RENEWALS_MANAGER, { trackingInfo: tracking });
     backdate(db, redemption.id, at);
   }
   return redemption;
@@ -246,7 +246,7 @@ export function seedDemoData(db: DB) {
       jordan,
     );
     backdateReferral(db, ref.id, at("2026-06-02T16:00:00.000Z"));
-    updateReferralStatus(db, ref.id, "funded", ALYSSA, at("2026-07-22T15:30:00.000Z"));
+    updateReferralStatus(db, ref.id, "funded", RENEWALS_MANAGER, at("2026-07-22T15:30:00.000Z"));
     awardMilestone(db, "mer_coastal", "anniversary_1", settings, at("2026-08-12T15:00:00.000Z"));
     redeem(
       db,

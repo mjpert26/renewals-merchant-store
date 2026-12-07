@@ -5,7 +5,7 @@ Audience: leadership and the renewals team. Goal: show how a points program tied
 ## Before the meeting (10 minutes)
 
 1. Open the Vercel URL in Chrome and confirm the sign-in page loads with the demo accounts listed. If it shows "Setup needed", `SESSION_SECRET` is missing in Vercel (see the README).
-2. Sign in as **Alyssa Moreno (staff)**, open the dashboard and click **Reset demo data**. This restores every balance, claim and setting to the starting fixture.
+2. Sign in as **Renewals Manager (staff)**, open the dashboard and click **Reset demo data**. This restores every balance, claim and setting to the starting fixture.
 3. Sign out, then return to the sign-in page. Leave it on screen.
 4. Set browser zoom to 100% and close other tabs. Use a window at least 1280 pixels wide so the sidebar shows.
 5. Optional: open the site on a phone to show the mobile layout during questions.
@@ -44,7 +44,7 @@ Note: the hosted demo keeps data in temporary storage on the server. If the site
 
 ### 6. Staff view (3 minutes)
 
-Open the account menu, choose **Switch demo account**, then pick **Alyssa Moreno**.
+Open the account menu, choose **Switch demo account**, then pick **Renewals Manager**.
 
 - **Dashboard**: claims waiting, points outstanding and a ledger check confirming every balance reconciles.
 - **Claims queue**: open the headphones claim from step 4 and click **Mark delivered**. The merchant sees the update.
