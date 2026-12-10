@@ -15,10 +15,22 @@ export const tierSchema = z.object({
 export const programSettingsSchema = z.object({
   programName: z.string().min(1).max(60),
   earning: z.object({
+    // What a funding earns on. "commission" follows the IS-16986 request
+    // (points are based on commission); "funded_amount" is the original demo rule.
+    basis: z.enum(["funded_amount", "commission"]).default("funded_amount"),
     pointsPerHundredDollars: z.number().min(0).max(100),
+    pointsPerCommissionDollar: z.number().min(0).max(100).default(1),
+    // Salesforce carries gross (csbs__Commission_Amount__c) and net (Net_Commission__c) commission.
+    commissionMeasure: z.enum(["net", "gross"]).default("net"),
+    // When true, Salesforce deals only earn once Commission_Recieved__c is checked.
+    requireCommissionReceived: z.boolean().default(false),
     renewalMultiplier: z.number().min(1).max(5),
   }),
   release: z.object({
+    // "payment_feed": released by the payment feed webhook or by staff.
+    // "paid_in_milestone": released by the sync when the deal's paid-in checkbox is set in Salesforce.
+    rule: z.enum(["payment_feed", "paid_in_milestone"]).default("payment_feed"),
+    paidInMilestonePercent: z.number().int().min(10).max(100).multipleOf(10).default(20),
     onTimePaymentsRequired: z.number().int().min(0).max(52),
     typicalDays: z.number().int().min(0).max(365),
   }),
@@ -54,10 +66,16 @@ export type TierConfig = z.infer<typeof tierSchema>;
 export const DEFAULT_SETTINGS: ProgramSettings = {
   programName: "Big Think Rewards",
   earning: {
+    basis: "funded_amount",
     pointsPerHundredDollars: 2,
+    pointsPerCommissionDollar: 1,
+    commissionMeasure: "net",
+    requireCommissionReceived: false,
     renewalMultiplier: 1,
   },
   release: {
+    rule: "payment_feed",
+    paidInMilestonePercent: 20,
     onTimePaymentsRequired: 8,
     typicalDays: 60,
   },
@@ -153,11 +171,29 @@ export function tierFor(lifetimeEarned: number, settings: ProgramSettings): Tier
 }
 
 export function pointsForFunding(
-  fundedAmountCents: number,
+  amounts: { fundedAmountCents: number; commissionCents?: number | null },
   dealType: "initial" | "renewal",
   settings: ProgramSettings,
 ): number {
-  const base = (fundedAmountCents / 100 / 100) * settings.earning.pointsPerHundredDollars;
   const multiplier = dealType === "renewal" ? settings.earning.renewalMultiplier : 1;
+  if (settings.earning.basis === "commission") {
+    const commission = Math.max(0, amounts.commissionCents ?? 0);
+    return Math.floor((commission / 100) * settings.earning.pointsPerCommissionDollar * multiplier);
+  }
+  const base = (amounts.fundedAmountCents / 100 / 100) * settings.earning.pointsPerHundredDollars;
   return Math.floor(base * multiplier);
+}
+
+/** One-line description of the earning rule, for merchant-facing copy. */
+export function earningRuleText(settings: ProgramSettings): string {
+  return settings.earning.basis === "commission"
+    ? `${settings.earning.pointsPerCommissionDollar} points per $1 of commission on every funded deal`
+    : `${settings.earning.pointsPerHundredDollars} points per $100 funded`;
+}
+
+/** Short description of when pending points become spendable. */
+export function releaseRuleText(settings: ProgramSettings): string {
+  return settings.release.rule === "paid_in_milestone"
+    ? `once the deal is ${settings.release.paidInMilestonePercent}% paid in`
+    : `after ${settings.release.onTimePaymentsRequired} on-time payments`;
 }

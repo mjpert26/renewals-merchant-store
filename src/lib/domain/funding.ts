@@ -20,6 +20,8 @@ export const fundingEventInputSchema = z.object({
   merchantRef: z.string().trim().min(1).max(120),
   dealType: z.enum(["initial", "renewal"]),
   fundedAmountCents: z.number().int().positive().max(100_000_000_00),
+  // Commission earned on the deal, in cents. Required when points are earned on commission.
+  commissionCents: z.number().int().min(0).max(100_000_000_00).nullish(),
   fundedAt: z.string().datetime({ offset: true }),
 });
 
@@ -32,6 +34,7 @@ type FundingRow = {
   external_id: string;
   deal_type: "initial" | "renewal";
   funded_amount_cents: number;
+  commission_cents: number | null;
   funded_at: string;
   points: number;
   status: FundingEventStatus;
@@ -48,6 +51,7 @@ function mapFunding(row: FundingRow): FundingEvent {
     externalId: row.external_id,
     dealType: row.deal_type,
     fundedAmountCents: row.funded_amount_cents,
+    commissionCents: row.commission_cents,
     fundedAt: row.funded_at,
     points: row.points,
     status: row.status,
@@ -93,13 +97,16 @@ export function recordFundingEvent(
     ensureAccount(db, merchantId);
 
     const settings = getSettings(db);
-    const points = pointsForFunding(input.fundedAmountCents, input.dealType, settings);
+    if (settings.earning.basis === "commission" && input.commissionCents == null) {
+      throw new DomainError("invalid_input", "Points are earned on commission, so this funding event needs a commission amount.");
+    }
+    const points = pointsForFunding(input, input.dealType, settings);
     const id = newId("fe");
     const createdAt = opts.recordedAt ?? nowIso();
     db.prepare(
-      `INSERT INTO funding_events (id, merchant_id, source, external_id, deal_type, funded_amount_cents, funded_at, points, status,
-        released_at, simulated, payload, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?)`,
+      `INSERT INTO funding_events (id, merchant_id, source, external_id, deal_type, funded_amount_cents, commission_cents, funded_at,
+        points, status, released_at, simulated, payload, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?)`,
     ).run(
       id,
       merchantId,
@@ -107,6 +114,7 @@ export function recordFundingEvent(
       input.externalId,
       input.dealType,
       input.fundedAmountCents,
+      input.commissionCents ?? null,
       input.fundedAt,
       points,
       input.source === "simulated" ? 1 : 0,

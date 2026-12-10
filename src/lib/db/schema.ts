@@ -6,7 +6,7 @@
 // even if application code has a bug. Idempotency keys are UNIQUE so retried
 // imports, webhook deliveries and double-submitted forms cannot double-post.
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS merchants (
   referral_code TEXT NOT NULL UNIQUE,
   account_manager TEXT NOT NULL,
   external_ref TEXT UNIQUE,
+  rep_email TEXT,
+  first_funded_at TEXT,
+  crm_synced_at TEXT,
+  crm_pushed_at TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -74,6 +78,7 @@ CREATE TABLE IF NOT EXISTS funding_events (
   external_id TEXT NOT NULL,
   deal_type TEXT NOT NULL CHECK (deal_type IN ('initial', 'renewal')),
   funded_amount_cents INTEGER NOT NULL CHECK (funded_amount_cents > 0),
+  commission_cents INTEGER,
   funded_at TEXT NOT NULL,
   points INTEGER NOT NULL CHECK (points >= 0),
   status TEXT NOT NULL CHECK (status IN ('pending', 'released', 'reversed')),
@@ -208,6 +213,53 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
 
+-- Single-use sign-in links. Only a SHA-256 hash of the token is stored.
+CREATE TABLE IF NOT EXISTS login_tokens (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_tokens_user ON login_tokens(user_id, created_at);
+
+-- Messages to the CRM (Salesforce Tasks). Written in the same transaction as
+-- the event that caused them and delivered afterwards, so a CRM outage never
+-- loses a claim notification and retries never create duplicates.
+CREATE TABLE IF NOT EXISTS crm_outbox (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('reward_claim', 'balance_review')),
+  merchant_id TEXT NOT NULL REFERENCES merchants(id),
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued', 'sent', 'failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  external_id TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_crm_outbox_status ON crm_outbox(status, created_at);
+
+-- Records the sync could not apply automatically and that staff should review
+-- (possible duplicate deals, missing contact emails, unknown accounts).
+CREATE TABLE IF NOT EXISTS sync_issues (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  merchant_id TEXT REFERENCES merchants(id),
+  summary TEXT NOT NULL,
+  payload TEXT,
+  status TEXT NOT NULL CHECK (status IN ('open', 'resolved')),
+  resolution TEXT,
+  resolved_by TEXT,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT,
+  UNIQUE (kind, external_id)
+);
+
 CREATE TABLE IF NOT EXISTS dismissals (
   merchant_id TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -215,3 +267,12 @@ CREATE TABLE IF NOT EXISTS dismissals (
   PRIMARY KEY (merchant_id, key)
 );
 `;
+
+/** Columns added after version 1. Applied to existing databases on open. */
+export const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [
+  { table: "merchants", column: "rep_email", ddl: "ALTER TABLE merchants ADD COLUMN rep_email TEXT" },
+  { table: "merchants", column: "first_funded_at", ddl: "ALTER TABLE merchants ADD COLUMN first_funded_at TEXT" },
+  { table: "merchants", column: "crm_synced_at", ddl: "ALTER TABLE merchants ADD COLUMN crm_synced_at TEXT" },
+  { table: "merchants", column: "crm_pushed_at", ddl: "ALTER TABLE merchants ADD COLUMN crm_pushed_at TEXT" },
+  { table: "funding_events", column: "commission_cents", ddl: "ALTER TABLE funding_events ADD COLUMN commission_cents INTEGER" },
+];

@@ -5,6 +5,7 @@ import { getPreferences } from "@/lib/domain/engagement";
 import { Card, PageHeader, SectionHeader } from "@/components/ui/primitives";
 import { CallbackForm, PreferencesForm } from "@/components/rewards/help-forms";
 import { formatPoints } from "@/lib/utils";
+import { earningRuleText, releaseRuleText } from "@/lib/domain/settings";
 
 export const metadata = { title: "Help & preferences" };
 
@@ -18,13 +19,16 @@ export default async function HelpPage() {
   const rules = [
     {
       title: "Earn",
-      body: `Every funded deal earns ${settings.earning.pointsPerHundredDollars} points per $100 funded, including renewals. A $100,000 renewal earns ${formatPoints(
-        Math.floor(1000 * settings.earning.pointsPerHundredDollars * settings.earning.renewalMultiplier),
-      )} points.`,
+      body:
+        settings.earning.basis === "commission"
+          ? `Every funded deal earns ${earningRuleText(settings)}, including renewals. Your rep can walk you through the points on any deal.`
+          : `Every funded deal earns ${earningRuleText(settings)}, including renewals. A $100,000 renewal earns ${formatPoints(
+              Math.floor(1000 * settings.earning.pointsPerHundredDollars * settings.earning.renewalMultiplier),
+            )} points.`,
     },
     {
       title: "Pending points",
-      body: `New points become spendable after ${settings.release.onTimePaymentsRequired} on-time payments, usually about ${settings.release.typicalDays} days. Points from deals that default are removed.`,
+      body: `New points become spendable ${releaseRuleText(settings)}, usually about ${settings.release.typicalDays} days. Points from deals that default are removed.`,
     },
     {
       title: "Level up",

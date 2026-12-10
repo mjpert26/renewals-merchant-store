@@ -6,6 +6,7 @@ import { listFundingEvents } from "@/lib/domain/funding";
 import { Card, PageHeader, Stat } from "@/components/ui/primitives";
 import { ActivityBrowser } from "@/components/rewards/activity-browser";
 import { formatDate, formatPoints, formatUsd } from "@/lib/utils";
+import { releaseRuleText } from "@/lib/domain/settings";
 
 export const metadata = { title: "Points activity" };
 
@@ -45,7 +46,7 @@ export default async function ActivityPage() {
                     {f.dealType} ({formatUsd(f.fundedAmountCents)})
                   </p>
                   <p className="text-ink-2">
-                    Released after {settings.release.onTimePaymentsRequired} on-time payments. Expected around{" "}
+                    Released {releaseRuleText(settings)}. Expected around{" "}
                     <span className="font-medium text-ink">{formatDate(expected, "long")}</span>.
                   </p>
                 </div>

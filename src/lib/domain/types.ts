@@ -185,6 +185,7 @@ export interface FundingEvent {
   externalId: string;
   dealType: "initial" | "renewal";
   fundedAmountCents: number;
+  commissionCents: number | null;
   fundedAt: string;
   points: number;
   status: FundingEventStatus;

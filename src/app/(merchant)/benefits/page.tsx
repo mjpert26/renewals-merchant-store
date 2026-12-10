@@ -7,6 +7,7 @@ import { Card, PageHeader, SectionHeader, Badge } from "@/components/ui/primitiv
 import { MilestoneList } from "@/components/rewards/milestones";
 import AnimatedContent from "@/components/reactbits/AnimatedContent";
 import { cn, formatPoints } from "@/lib/utils";
+import { earningRuleText } from "@/lib/domain/settings";
 
 export const metadata = { title: "Member benefits" };
 
@@ -125,7 +126,7 @@ export default async function BenefitsPage() {
             {
               icon: Repeat,
               title: "Renew with us",
-              body: `Every funding earns ${settings.earning.pointsPerHundredDollars} points per $100, including every renewal.`,
+              body: `Every funding earns ${earningRuleText(settings)}, including every renewal.`,
               href: "/help#contact",
               cta: "Talk to your team",
             },

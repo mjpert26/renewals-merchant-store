@@ -17,6 +17,11 @@ import { writeAudit } from "@/lib/domain/audit";
 import { toActionError, type ActionResult, DomainError } from "@/lib/domain/errors";
 import type { RedemptionStatus, ReferralStatus } from "@/lib/domain/types";
 import { isDemoMode } from "@/lib/env";
+import { getSalesforceClient } from "@/lib/integrations/salesforce/client";
+import { runSalesforceSync, syncOptionsFromEnv } from "@/lib/integrations/salesforce/sync";
+import { deliverCrmTasksSoon } from "@/lib/integrations/salesforce/deliver";
+import { resolveSyncIssue } from "@/lib/domain/sync-issues";
+import { retryOutboxItem } from "@/lib/domain/crm-outbox";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -57,6 +62,7 @@ export async function simulateFundingAction(input: {
   externalId: string;
   dealType: "initial" | "renewal";
   fundedAmount: number;
+  commission?: number;
 }): Promise<ActionResult<{ duplicate: boolean; points: number }>> {
   try {
     const user = await requireAdmin();
@@ -72,6 +78,8 @@ export async function simulateFundingAction(input: {
         merchantRef: input.merchantId,
         dealType: input.dealType,
         fundedAmountCents: Math.round(input.fundedAmount * 100),
+        // The simulator assumes a 5% commission unless one is entered.
+        commissionCents: Math.round((input.commission ?? input.fundedAmount * 0.05) * 100),
         fundedAt: new Date().toISOString(),
       },
       { actor: toActor(user) },
@@ -176,6 +184,58 @@ export async function resetDemoDataAction(): Promise<ActionResult> {
     await requireAdmin();
     if (!isDemoMode()) throw new DomainError("forbidden", "Resetting data is only available in demo mode.");
     resetDatabase();
+    refresh();
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+// ----- Salesforce integration -----
+
+export async function runSalesforceSyncAction(): Promise<ActionResult<{ summary: string; errors: number }>> {
+  try {
+    const user = await requireAdmin();
+    const client = getSalesforceClient();
+    if (!client) throw new DomainError("not_configured", "Salesforce is not connected on this environment.");
+    const db = getDb();
+    const report = await runSalesforceSync(db, client, syncOptionsFromEnv());
+    writeAudit(db, {
+      actor: toActor(user),
+      action: "salesforce.sync",
+      entityType: "integration",
+      entityId: "salesforce",
+      summary: `Ran Salesforce sync: ${report.fundingsRecorded} fundings recorded, ${report.fundingsHeld} held, ${report.tasksSent} tasks sent`,
+    });
+    refresh();
+    return {
+      ok: true,
+      data: {
+        summary: `${report.fetched} deals checked, ${report.fundingsRecorded} new, ${report.fundingsHeld} held for review, ${report.tasksSent} rep tasks sent`,
+        errors: report.errors.length,
+      },
+    };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function resolveSyncIssueAction(input: { issueId: string; award: boolean; note: string }): Promise<ActionResult> {
+  try {
+    const user = await requireAdmin();
+    resolveSyncIssue(getDb(), input.issueId, toActor(user), { award: input.award, note: input.note });
+    refresh();
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function retryCrmTaskAction(id: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    retryOutboxItem(getDb(), id);
+    deliverCrmTasksSoon();
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {

@@ -17,6 +17,8 @@ import type { FundingEventInput } from "@/lib/domain/funding";
  *  - dealType: "initial" for a first funding, "renewal" otherwise.
  *  - fundedAmount: the funded amount in US dollars.
  *  - fundedAt: ISO-8601 timestamp with offset.
+ *  - commission: optional commission earned on the deal in US dollars.
+ *    Required when the program earns points on commission.
  */
 export interface FundingEventPayload {
   externalId: string;
@@ -24,6 +26,7 @@ export interface FundingEventPayload {
   dealType: "initial" | "renewal";
   fundedAmount: number;
   fundedAt: string;
+  commission?: number | null;
 }
 
 export function toFundingEventInput(source: "salesforce" | "n8n", payload: FundingEventPayload): FundingEventInput {
@@ -34,6 +37,8 @@ export function toFundingEventInput(source: "salesforce" | "n8n", payload: Fundi
     dealType: payload.dealType,
     fundedAmountCents: Math.round(Number(payload.fundedAmount) * 100),
     fundedAt: payload.fundedAt,
+    commissionCents:
+      payload.commission === undefined || payload.commission === null ? null : Math.round(Number(payload.commission) * 100),
   };
 }
 

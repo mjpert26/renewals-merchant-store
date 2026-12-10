@@ -9,6 +9,8 @@ import { submitReferral, savePreferences, requestCallback, dismiss } from "@/lib
 import { toActionError, type ActionResult, DomainError } from "@/lib/domain/errors";
 import { isDemoMode } from "@/lib/env";
 import { sessionConfigError } from "@/lib/auth/token";
+import { enqueueBalanceReviewTask } from "@/lib/domain/crm-outbox";
+import { deliverCrmTasksSoon } from "@/lib/integrations/salesforce/deliver";
 
 export async function signInAsDemoUser(userId: string): Promise<ActionResult> {
   if (!isDemoMode()) return { ok: false, code: "forbidden", error: "Demo sign-in is disabled." };
@@ -34,9 +36,24 @@ export async function redeemAction(input: unknown): Promise<ActionResult<{ redem
     const db = getDb();
     // merchantId always comes from the session, never from the client.
     const { redemption, duplicate } = redeemReward(db, user.merchantId, input, toActor(user));
-    if (!duplicate) await submitToFulfillment(db, redemption.id);
+    if (!duplicate) {
+      await submitToFulfillment(db, redemption.id);
+      deliverCrmTasksSoon();
+    }
     revalidatePath("/", "layout");
     return { ok: true, data: { redemptionId: redemption.id, reference: redemption.reference, duplicate } };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+/** "Check my balance": asks the client's rep to review their rewards balance (one request per day). */
+export async function requestBalanceReviewAction(): Promise<ActionResult<{ alreadyRequested: boolean }>> {
+  try {
+    const user = await requireMerchant();
+    const { duplicate } = enqueueBalanceReviewTask(getDb(), user.merchantId);
+    if (!duplicate) deliverCrmTasksSoon();
+    return { ok: true, data: { alreadyRequested: duplicate } };
   } catch (error) {
     return toActionError(error);
   }

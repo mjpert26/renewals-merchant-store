@@ -99,7 +99,7 @@ describe("redemption", () => {
       variantId: reward.variants[1].id,
       idempotencyKey: nextKey(),
       expectedCost: 3000,
-      details: { deliveryEmail: "jordan@coastalkitchenco.com" },
+      details: { deliveryEmail: "jordan@coastalkitchen.example" },
     };
     const first = redeemReward(db, "mer_coastal", input, JORDAN);
     const second = redeemReward(db, "mer_coastal", input, JORDAN);
@@ -122,7 +122,7 @@ describe("redemption", () => {
             variantId: reward.variants[2].id,
             idempotencyKey: nextKey(),
             expectedCost: 6000,
-            details: { deliveryEmail: "jordan@coastalkitchenco.com" },
+            details: { deliveryEmail: "jordan@coastalkitchen.example" },
           },
           JORDAN,
         ),

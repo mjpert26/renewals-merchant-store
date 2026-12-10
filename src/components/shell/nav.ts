@@ -11,6 +11,7 @@ import {
   Settings2,
   ScrollText,
   Gauge,
+  PlugZap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -55,6 +56,7 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/rewards", label: "Reward catalog", icon: Gift },
       { href: "/admin/settings", label: "Program settings", icon: Settings2 },
+      { href: "/admin/integrations", label: "Salesforce", icon: PlugZap },
       { href: "/admin/audit", label: "Audit log", icon: ScrollText },
     ],
   },

@@ -9,6 +9,7 @@ import { RedeemPanel } from "@/components/rewards/redeem-panel";
 import { RewardCard } from "@/components/rewards/reward-card";
 import { SectionHeader } from "@/components/ui/primitives";
 import type { DeliveryMethod } from "@/lib/domain/types";
+import { releaseRuleText } from "@/lib/domain/settings";
 
 const DELIVERY_ICONS: Record<DeliveryMethod, typeof Truck> = {
   digital_email: Mail,
@@ -110,7 +111,7 @@ export default async function RewardDetailPage({ params }: { params: Promise<{ s
             pending={account.pending}
             lifetimeEarned={account.lifetimeEarned}
             requiredTier={tierNames[reward.minTier]}
-            releaseRule={`after ${settings.release.onTimePaymentsRequired} on-time payments`}
+            releaseRule={releaseRuleText(settings)}
             defaults={{
               email: merchant.email,
               recipient: `${merchant.ownerFirstName} ${merchant.ownerLastName}`,

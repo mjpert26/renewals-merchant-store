@@ -14,7 +14,9 @@ export type DomainErrorCode =
   | "tier_locked"
   | "limit_reached"
   | "invalid_transition"
-  | "duplicate";
+  | "duplicate"
+  | "rate_limited"
+  | "not_configured";
 
 /** An expected business-rule failure whose message is safe to show to users. */
 export class DomainError extends Error {

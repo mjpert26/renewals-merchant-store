@@ -66,6 +66,13 @@ See `.env.example`. None are needed for local development.
 | `DEMO_MODE` | `true` | `false` disables persona sign-in and simulated funding |
 | `REWARDS_DB_PATH` | `data/rewards.db` (`/tmp/rewards.db` on Vercel) | SQLite file location |
 | `FUNDING_WEBHOOK_SECRET` | unset | Enables the funding integration endpoints |
+| `APP_URL` | request host | Base URL used in sign-in links and rep task links |
+| `RESEND_API_KEY`, `EMAIL_FROM` | unset | Email delivery for sign-in links |
+| `SALESFORCE_LOGIN_URL`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | unset | Salesforce connected app (client credentials flow) |
+| `SALESFORCE_SYNC_START` | day of first sync | Earliest funded date that earns points |
+| `SALESFORCE_REFERRED_BY_FIELD` | unset | Opportunity lookup to the referring client's Account (field not created yet) |
+| `SALESFORCE_ACCOUNT_POINTS_AVAILABLE_FIELD`, `SALESFORCE_ACCOUNT_POINTS_PENDING_FIELD`, `SALESFORCE_ACCOUNT_TIER_FIELD` | unset | Account fields that receive the balance and tier (fields not created yet) |
+| `CRON_SECRET` | unset | Bearer token for the scheduled Salesforce sync |
 
 ## What is implemented
 
@@ -110,13 +117,49 @@ See `.env.example`. None are needed for local development.
 
 | Area | Status in this version |
 | --- | --- |
-| Authentication | Demo persona sign-in with signed cookies. Replace with the company identity provider (`src/lib/auth`). |
+| Authentication | Email magic links for clients and staff (`src/lib/auth/magic-link.ts`): single-use, 15-minute links, only a hash is stored, five links per hour per account, and the response never reveals whether an email has an account. The link opens a confirmation page so email security scanners cannot use it up. Demo persona sign-in remains in demo mode. |
 | Persistence | SQLite via `better-sqlite3` behind domain functions in `src/lib/domain`. Suitable for the demo and a single instance; move to a managed database before multi-instance hosting. |
-| Funding events | `POST /api/integrations/funding-events` accepts normalized events from Salesforce or n8n. Upstream object and field mapping is intentionally not assumed; see `src/lib/integrations/funding-source.ts`. The admin funding simulator creates events marked as simulated. |
-| Point release | `POST /api/integrations/funding-events/release` for a payment-tracking workflow, or the Release button in the admin area. |
+| Salesforce | Scheduled sync of funded deals, commission, business, contact and assigned rep; rep Tasks for reward claims and balance checks. See "Salesforce integration" below. |
+| Funding events | `POST /api/integrations/funding-events` accepts normalized events from other systems such as n8n; see `src/lib/integrations/funding-source.ts`. The admin funding simulator creates events marked as simulated. |
+| Point release | Configurable in Program settings: after on-time payments (`POST /api/integrations/funding-events/release` from a payment feed, or the Release button in the admin area), or automatically when the Salesforce deal reaches a paid-in milestone. |
 | Reward fulfillment | Manual staff queue behind the `FulfillmentProvider` interface (`src/lib/integrations/fulfillment.ts`). No gift card vendor is connected. |
 | Email notifications | Preferences are stored; no emails are sent. |
 | Anniversary bonuses | "Run daily jobs" in the admin dashboard awards due anniversaries. Schedule it in production. |
+
+## Salesforce integration
+
+Built for IS-16986. Field names were confirmed against the production org; see `src/lib/integrations/salesforce/fields.ts`.
+
+**Read from Salesforce** (`src/lib/integrations/salesforce/sync.ts`)
+
+- Funded deals: Opportunities with `StageName = 'Funded'`, keyed by Opportunity ID so a deal can never earn twice.
+- Funded amount: `csbs__Funded__c` (`Amount` is often 0 on funded deals and is only a fallback). Funded date: `csbs__Funded_Date_Time__c`, else `csbs__Funded_Date__c`.
+- Commission: `Net_Commission__c` or `csbs__Commission_Amount__c` (gross), chosen in Program settings. Optionally only deals with `Commission_Recieved__c` checked.
+- Initial or renewal: `Type` containing "Renewal", or a `csbs__Previous_Funding__c` link. Deals with no `Type` are renewals when the account already has a funding.
+- Business, contact and rep: `Account.Name`, the deal's owner contact (`csbs__Owner__r`), and the Account owner. The rep is refreshed on every sync and looked up again when a Task is sent.
+- Client sign-in: a merchant login is created from the contact email. Missing or shared emails are listed for staff review instead of guessed.
+
+**Duplicate protection**
+
+- The ledger rejects a second funding with the same Opportunity ID.
+- A funding with the same amount as another funding for the same business (same Account, or another Account with the same contact email) within 7 days is held as a possible duplicate. It earns nothing until staff choose "Award points" or "Not a new deal" on the Salesforce admin page.
+
+**Sent to Salesforce**
+
+- Reward claims and "Check my balance" requests create a Task on the Account, assigned to the Account owner. Tasks are queued in the same database transaction as the claim and delivered after the response, then retried by the scheduled sync (up to 5 attempts). Balance checks are limited to one per client per day.
+- Balance, pending points and tier are written to the Account once the fields exist and are configured.
+
+**Schedule**
+
+`vercel.json` runs the sync daily at 11:00 UTC through Vercel Cron, which authenticates with `CRON_SECRET`. Hobby plans allow daily cron jobs only; on Pro the schedule can be increased (for example hourly). Staff can also run the sync from **Admin → Salesforce**.
+
+**Not yet available in Salesforce** (questions posted on IS-16986)
+
+- On-time payment counts. Until a payment feed exists, release points by paid-in milestone or manually.
+- The referring client on a referred deal. Set `SALESFORCE_REFERRED_BY_FIELD` once a lookup field is added.
+- Rewards fields on Account. Set the `SALESFORCE_ACCOUNT_*_FIELD` variables once they are added.
+
+**Production prerequisite:** the sync state, ledger and logins must live in a persistent database. The current SQLite file on Vercel is temporary per instance and is suitable for the demo only.
 
 ### Funding webhook example
 
@@ -154,5 +197,8 @@ All of the following are configurable placeholders until approved:
 5. Referral and redemption limits, point expiration policy, and point liability accounting.
 6. Reward catalog, point prices, vendors and the gift card fulfillment provider.
 7. Tax reporting treatment for rewards and the program terms and conditions.
-8. The Salesforce or n8n field mapping for funding events, merchant identifiers and payment status.
-9. Identity provider for merchant and staff sign-in, and the production database.
+8. Points per dollar of commission, net or gross commission, and whether points wait for commission to be received.
+9. The source of on-time payment counts, or approval to release points at a paid-in milestone instead.
+10. A Salesforce field for the referring client, and rewards fields on Account.
+11. Whether funded deals before the launch date earn points (`SALESFORCE_SYNC_START`).
+12. The production database and email sender domain.

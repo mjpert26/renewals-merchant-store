@@ -36,7 +36,7 @@ function merchants() {
     business_name: "Coastal Kitchen & Co.",
     owner_first_name: "Jordan",
     owner_last_name: "Reyes",
-    email: "jordan@coastalkitchenco.com",
+    email: "jordan@coastalkitchen.example",
     phone: "(843) 555-0136",
     city: "Charleston",
     state: "SC",
@@ -51,7 +51,7 @@ function merchants() {
     business_name: "Harbor Light Bakery",
     owner_first_name: "Priya",
     owner_last_name: "Natarajan",
-    email: "priya@harborlightbakery.com",
+    email: "priya@harborlightbakery.example",
     phone: "(207) 555-0191",
     city: "Portland",
     state: "ME",
@@ -66,7 +66,7 @@ function merchants() {
     business_name: "Summit Ridge Auto Care",
     owner_first_name: "Marcus",
     owner_last_name: "Bell",
-    email: "marcus@summitridgeauto.com",
+    email: "marcus@summitridgeauto.example",
     phone: "(303) 555-0164",
     city: "Denver",
     state: "CO",
@@ -80,9 +80,9 @@ function merchants() {
 }
 
 const USERS = [
-  { id: "usr_jordan", email: "jordan@coastalkitchenco.com", name: "Jordan Reyes", role: "merchant", title: "Owner", merchant_id: "mer_coastal" },
-  { id: "usr_priya", email: "priya@harborlightbakery.com", name: "Priya Natarajan", role: "merchant", title: "Owner", merchant_id: "mer_harbor" },
-  { id: "usr_marcus", email: "marcus@summitridgeauto.com", name: "Marcus Bell", role: "merchant", title: "Owner", merchant_id: "mer_summit" },
+  { id: "usr_jordan", email: "jordan@coastalkitchen.example", name: "Jordan Reyes", role: "merchant", title: "Owner", merchant_id: "mer_coastal" },
+  { id: "usr_priya", email: "priya@harborlightbakery.example", name: "Priya Natarajan", role: "merchant", title: "Owner", merchant_id: "mer_harbor" },
+  { id: "usr_marcus", email: "marcus@summitridgeauto.example", name: "Marcus Bell", role: "merchant", title: "Owner", merchant_id: "mer_summit" },
   { id: "usr_renewals", email: "renewals.manager@example.com", name: "Renewals Manager", role: "admin", title: "Staff · Renewals", merchant_id: null },
   { id: "usr_marketing", email: "marketing.lead@example.com", name: "Marketing Lead", role: "admin", title: "Staff · Marketing", merchant_id: null },
 ];
@@ -232,7 +232,7 @@ export function seedDemoData(db: DB) {
       jordan,
       "digital-prepaid-card",
       0,
-      { deliveryEmail: "jordan@coastalkitchenco.com" },
+      { deliveryEmail: "jordan@coastalkitchen.example" },
       [
         ["requested", at("2026-06-10T17:20:00.000Z")],
         ["fulfilled", at("2026-06-11T14:05:00.000Z")],
@@ -291,7 +291,7 @@ export function seedDemoData(db: DB) {
       priya,
       "cafe-gift-card",
       0,
-      { deliveryEmail: "priya@harborlightbakery.com" },
+      { deliveryEmail: "priya@harborlightbakery.example" },
       [["requested", at("2026-10-18T12:15:00.000Z")]],
     );
 
@@ -326,7 +326,7 @@ export function seedDemoData(db: DB) {
       marcus,
       "dinner-for-two",
       0,
-      { deliveryEmail: "marcus@summitridgeauto.com" },
+      { deliveryEmail: "marcus@summitridgeauto.example" },
       [
         ["requested", at("2025-12-05T19:00:00.000Z")],
         ["fulfilled", at("2025-12-08T15:00:00.000Z")],
@@ -352,5 +352,9 @@ export function seedDemoData(db: DB) {
     );
     fund(db, "mer_summit", "DEMO-FUND-2026-1002", "renewal", 220000, at("2026-10-02T16:00:00.000Z"));
     requestCallback(db, "mer_summit", { topic: "Renewal or new funding", preferredTime: "Morning (9–12)", phone: "(303) 555-0164" });
+
+    // The fixture replays past claims through the real redemption flow, which
+    // queues rep tasks. These are history, not new requests, so none are sent.
+    db.prepare("DELETE FROM crm_outbox").run();
   })();
 }

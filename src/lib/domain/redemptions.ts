@@ -18,6 +18,7 @@ import { DomainError } from "./errors";
 import { providerFor } from "@/lib/integrations/fulfillment";
 
 import { STATUS_LABELS } from "./status-labels";
+import { enqueueClaimTask } from "./crm-outbox";
 export { STATUS_LABELS };
 
 // Allowed staff transitions. Canceled and failed are terminal and refund points.
@@ -294,7 +295,11 @@ export function redeemReward(
       merchantId,
       summary: `Redeemed ${reward.name} (${variant.label}) for ${variant.pointsCost.toLocaleString()} points`,
     });
-    return { redemption: mapRedemption(db, db.prepare("SELECT * FROM redemptions WHERE id = ?").get(id) as RedemptionRow), duplicate: false };
+    const redemption = mapRedemption(db, db.prepare("SELECT * FROM redemptions WHERE id = ?").get(id) as RedemptionRow);
+    // Rep notification is queued in the same transaction as the claim, so a
+    // claim can never exist without its CRM task.
+    enqueueClaimTask(db, redemption);
+    return { redemption, duplicate: false };
   });
 }
 

@@ -7,6 +7,7 @@ import { BrandLockup } from "@/components/brand";
 import { isDemoMode } from "@/lib/env";
 import { PersonaButton } from "./persona-button";
 import { sessionConfigError } from "@/lib/auth/token";
+import { EmailSignIn } from "./email-sign-in";
 
 export const metadata = { title: "Sign in" };
 
@@ -54,15 +55,26 @@ export default async function LoginPage() {
       <section className="flex items-center justify-center px-5 py-10 sm:px-10">
         <div className="w-full max-w-md">
           <BrandLockup subtitle="Client Rewards" className="mb-10 lg:hidden" />
-          <h2 className="text-2xl font-semibold tracking-[-0.02em] text-ink">Sign in to the demo</h2>
+          <h2 className="text-2xl font-semibold tracking-[-0.02em] text-ink">Sign in to Big Think Rewards</h2>
           {configError && (
             <p role="alert" className="mt-4 rounded-xl border border-[rgb(244_113_116/0.3)] bg-danger-soft px-4 py-3 text-sm text-ink-2">
               <span className="font-semibold text-danger">Setup needed.</span> {configError}
             </p>
           )}
-          {demo ? (
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            Enter the email on your Big Think Capital account and we&apos;ll send you a secure sign-in link. No password needed.
+          </p>
+          <div className="mt-6">
+            <EmailSignIn demo={demo} />
+          </div>
+          {demo && (
             <>
-              <p className="mt-2 text-sm leading-relaxed text-ink-2">
+              <div className="mt-10 flex items-center gap-3" aria-hidden>
+                <span className="h-px flex-1 bg-line" />
+                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-3">Or explore the demo</span>
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-ink-2">
                 Choose an account to explore. All merchants, balances and claims are sample data. No real gift cards are issued
                 and no messages are sent.
               </p>
@@ -96,10 +108,6 @@ export default async function LoginPage() {
                 ))}
               </ul>
             </>
-          ) : (
-            <p className="mt-3 text-sm leading-relaxed text-ink-2">
-              Demo sign-in is turned off. Connect the company identity provider in <code>src/lib/auth</code> to enable sign-in.
-            </p>
           )}
         </div>
       </section>

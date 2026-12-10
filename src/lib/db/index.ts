@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
+import { ADDED_COLUMNS, SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { seedDemoData } from "./seed";
 
 export type DB = Database.Database;
@@ -26,19 +26,34 @@ export function openDatabase(file: string, options: { seed?: boolean } = {}): DB
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.pragma("busy_timeout = 5000");
-  db.exec(SCHEMA_SQL);
-  const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
-    | { value: string }
-    | undefined;
-  if (!version) {
-    db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));
-  }
+  migrate(db);
   const seeded = db.prepare("SELECT value FROM meta WHERE key = 'seeded'").get();
   if (!seeded && options.seed !== false) {
     seedDemoData(db);
     db.prepare("INSERT INTO meta (key, value) VALUES ('seeded', ?)").run(new Date().toISOString());
   }
   return db;
+}
+
+/**
+ * Creates missing tables (CREATE TABLE IF NOT EXISTS) and adds columns that
+ * older databases lack. Every step is idempotent, so it runs on every open.
+ */
+export function migrate(db: DB) {
+  // Columns must exist before SCHEMA_SQL runs, because it may index them.
+  const tableExists = (table: string) =>
+    Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+  db.transaction(() => {
+    for (const { table, column, ddl } of ADDED_COLUMNS) {
+      if (!tableExists(table)) continue;
+      const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+      if (!columns.some((c) => c.name === column)) db.exec(ddl);
+    }
+    db.exec(SCHEMA_SQL);
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(String(SCHEMA_VERSION));
+  })();
 }
 
 /** Process-wide connection used by the application. */

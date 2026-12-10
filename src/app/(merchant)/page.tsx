@@ -17,6 +17,8 @@ import { Card, SectionHeader, Badge, EmptyState } from "@/components/ui/primitiv
 import { buttonClasses } from "@/components/ui/button";
 import AnimatedContent from "@/components/reactbits/AnimatedContent";
 import { formatDate, formatPoints, isWithinDays } from "@/lib/utils";
+import { releaseRuleText } from "@/lib/domain/settings";
+import { BalanceCheckButton } from "@/components/rewards/balance-check-button";
 
 export const metadata = { title: "Overview" };
 
@@ -65,9 +67,12 @@ export default async function OverviewPage() {
             Your rewards from funding with Big Think Capital, and what you can claim today.
           </p>
         </div>
-        <p className="text-xs text-ink-3">
-          {merchant.businessName} · Member since {formatDate(merchant.memberSince, "short")}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs text-ink-3">
+            {merchant.businessName} · Member since {formatDate(merchant.memberSince, "short")}
+          </p>
+          <BalanceCheckButton repName={merchant.accountManager} />
+        </div>
       </header>
 
       {showAnniversary && (
@@ -84,7 +89,7 @@ export default async function OverviewPage() {
           rewardsClaimed={activeClaims.length}
           tier={{ id: tier.current.id, name: tier.current.name }}
           nextTier={tier.next ? { name: tier.next.name, pointsToNext: tier.pointsToNext, progress: tier.progress } : null}
-          releaseRule={`Spendable after ${settings.release.onTimePaymentsRequired} on-time payments`}
+          releaseRule={`Spendable ${releaseRuleText(settings)}`}
           card={{
             businessName: merchant.businessName,
             memberName: `${merchant.ownerFirstName} ${merchant.ownerLastName}`,
@@ -153,7 +158,7 @@ export default async function OverviewPage() {
         <Card className="p-5 sm:p-6">
           <SectionHeader
             title="Recent activity"
-            description={`Points from funding stay pending until ${settings.release.onTimePaymentsRequired} on-time payments clear.`}
+            description={`Points from funding stay pending and become spendable ${releaseRuleText(settings)}.`}
             action={
               <Link href="/activity" className="text-sm font-semibold text-brand-ink hover:text-ink">
                 View all
@@ -172,8 +177,8 @@ export default async function OverviewPage() {
           {pendingFunding && (
             <p className="mt-4 rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-2">
               <span className="font-semibold text-warn">{formatPoints(account.pending)} pts pending</span> from your{" "}
-              {formatDate(pendingFunding.createdAt, "short")} renewal. They become spendable after{" "}
-              {settings.release.onTimePaymentsRequired} on-time payments, typically about {settings.release.typicalDays} days.
+              {formatDate(pendingFunding.createdAt, "short")} renewal. They become spendable{" "}
+              {releaseRuleText(settings)}, typically about {settings.release.typicalDays} days.
             </p>
           )}
         </Card>
