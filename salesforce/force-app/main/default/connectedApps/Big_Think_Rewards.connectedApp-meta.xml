@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Placeholders in double braces are filled in by salesforce/deploy.mjs at
+     deploy time. Do not commit real values. Field names checked against the
+     Metadata API types in @salesforce/types (ConnectedAppOauthConfig). -->
+<ConnectedApp xmlns="http://soap.sforce.com/2006/04/metadata">
+    <contactEmail>{{CONTACT_EMAIL}}</contactEmail>
+    <description>Server-to-server access for the Big Think Rewards portal (IS-16986). Client credentials flow only.</description>
+    <label>Big Think Rewards</label>
+    <oauthConfig>
+        <callbackUrl>https://login.salesforce.com/services/oauth2/success</callbackUrl>
+        <consumerSecret>{{CONSUMER_SECRET}}</consumerSecret>
+        <isAdminApproved>true</isAdminApproved>
+        <isClientCredentialEnabled>true</isClientCredentialEnabled>
+        <oauthClientCredentialUser>{{RUN_AS_USERNAME}}</oauthClientCredentialUser>
+        <scopes>Api</scopes>
+    </oauthConfig>
+    <permissionSetName>Big_Think_Rewards_Integration</permissionSetName>
+</ConnectedApp>

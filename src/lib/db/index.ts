@@ -110,7 +110,8 @@ async function setSchemaVersion(db: Db) {
 }
 
 function openConfigured(): Promise<Db> {
-  const url = process.env.DATABASE_URL;
+  // POSTGRES_URL is the name the Supabase integration for Vercel uses.
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (url) return openPostgres(url);
   return openDatabase(dbPath());
 }

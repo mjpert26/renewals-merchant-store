@@ -38,6 +38,22 @@ export function toPostgresSql(sql: string): string {
   return out.replace(/\bAS\s+([a-z]+[A-Z]\w*)/g, 'AS "$1"').replace(/\browid\b/g, "seq");
 }
 
+/**
+ * Removes sslmode and other TLS query parameters. node-postgres treats
+ * sslmode=require (which Supabase connection strings include) as full
+ * certificate verification, and those parameters would override the ssl
+ * option set below.
+ */
+function withoutSslParams(connectionString: string): string {
+  try {
+    const url = new URL(connectionString);
+    for (const key of ["sslmode", "sslcert", "sslkey", "sslrootcert", "uselibpqcompat", "supa"]) url.searchParams.delete(key);
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 type Scope = { client: pg.PoolClient; savepoints: number };
 
 export class PostgresDb implements Db {
@@ -47,7 +63,7 @@ export class PostgresDb implements Db {
 
   constructor(connectionString: string, options: { max?: number } = {}) {
     this.pool = new pg.Pool({
-      connectionString,
+      connectionString: withoutSslParams(connectionString),
       max: options.max ?? 5,
       // Supabase requires TLS; local and test servers do not offer it.
       ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? undefined : { rejectUnauthorized: false },
