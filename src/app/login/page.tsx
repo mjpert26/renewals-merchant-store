@@ -15,11 +15,13 @@ export default async function LoginPage() {
   const demo = isDemoMode();
   const configError = sessionConfigError();
   const current = await getCurrentUser();
-  const users = demo ? listDemoUsers() : [];
-  const db = getDb();
-  const merchants = users
-    .filter((u) => u.role === "merchant")
-    .map((u) => ({ user: u, summary: getMerchantSummary(db, u.merchantId!) }));
+  const users = demo ? await listDemoUsers() : [];
+  const db = await getDb();
+  const merchants = await Promise.all(
+    users
+      .filter((u) => u.role === "merchant")
+      .map(async (u) => ({ user: u, summary: await getMerchantSummary(db, u.merchantId!) })),
+  );
   const staff = users.filter((u) => u.role === "admin");
 
   return (

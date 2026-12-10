@@ -42,8 +42,8 @@ function mapMerchant(row: MerchantRow): Merchant {
   };
 }
 
-export function getMerchant(db: DB, id: string): Merchant | null {
-  const row = db.prepare("SELECT * FROM merchants WHERE id = ?").get(id) as MerchantRow | undefined;
+export async function getMerchant(db: DB, id: string): Promise<Merchant | null> {
+  const row = await db.get<MerchantRow>("SELECT * FROM merchants WHERE id = ?", id);
   return row ? mapMerchant(row) : null;
 }
 
@@ -55,31 +55,39 @@ export interface MerchantSummary {
   openClaims: number;
 }
 
-export function getMerchantSummary(db: DB, merchantId: string): MerchantSummary {
-  const merchant = getMerchant(db, merchantId);
+export async function getMerchantSummary(db: DB, merchantId: string): Promise<MerchantSummary> {
+  const merchant = await getMerchant(db, merchantId);
   if (!merchant) throw new DomainError("not_found", "Merchant not found.");
-  const account = getAccount(db, merchantId);
-  const settings = getSettings(db);
-  const { deals } = db
-    .prepare("SELECT COUNT(*) AS deals FROM funding_events WHERE merchant_id = ? AND status != 'reversed'")
-    .get(merchantId) as { deals: number };
-  const { open } = db
-    .prepare("SELECT COUNT(*) AS open FROM redemptions WHERE merchant_id = ? AND status IN ('requested','processing','shipped')")
-    .get(merchantId) as { open: number };
+  const account = await getAccount(db, merchantId);
+  const settings = await getSettings(db);
+  const { deals } = (await db.get<{ deals: number }>(
+    "SELECT COUNT(*) AS deals FROM funding_events WHERE merchant_id = ? AND status != 'reversed'",
+    merchantId,
+  ))!;
+  const { open } = (await db.get<{ open: number }>(
+    "SELECT COUNT(*) AS open FROM redemptions WHERE merchant_id = ? AND status IN ('requested','processing','shipped')",
+    merchantId,
+  ))!;
   return { merchant, account, tier: tierFor(account.lifetimeEarned, settings), fundedDeals: deals, openClaims: open };
 }
 
-export function searchMerchants(db: DB, query: string): MerchantSummary[] {
+export async function searchMerchants(db: DB, query: string): Promise<MerchantSummary[]> {
   const q = `%${query.trim().toLowerCase()}%`;
-  const rows = db
-    .prepare(
-      `SELECT id FROM merchants
-       WHERE ? = '%%' OR lower(business_name) LIKE ? OR lower(owner_first_name || ' ' || owner_last_name) LIKE ?
-          OR lower(email) LIKE ? OR lower(COALESCE(external_ref, '')) LIKE ? OR lower(city) LIKE ?
-       ORDER BY business_name`,
-    )
-    .all(q, q, q, q, q, q) as { id: string }[];
-  return rows.map((r) => getMerchantSummary(db, r.id));
+  const rows = await db.all<{ id: string }>(
+    `SELECT id FROM merchants
+     WHERE CAST(? AS TEXT) = '%%' OR lower(business_name) LIKE ? OR lower(owner_first_name || ' ' || owner_last_name) LIKE ?
+        OR lower(email) LIKE ? OR lower(COALESCE(external_ref, '')) LIKE ? OR lower(city) LIKE ?
+     ORDER BY business_name`,
+    q,
+    q,
+    q,
+    q,
+    q,
+    q,
+  );
+  const summaries: MerchantSummary[] = [];
+  for (const r of rows) summaries.push(await getMerchantSummary(db, r.id));
+  return summaries;
 }
 
 export const adjustmentSchema = z.object({
@@ -91,15 +99,15 @@ export const adjustmentSchema = z.object({
 });
 
 /** Staff point adjustment. Always audited; debits cannot overdraw the spendable balance. */
-export function adjustPoints(db: DB, raw: unknown, actor: Actor) {
+export async function adjustPoints(db: DB, raw: unknown, actor: Actor) {
   const parsed = adjustmentSchema.safeParse(raw);
   if (!parsed.success) throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Check the adjustment.");
   const input = parsed.data;
-  return inWriteTransaction(db, () => {
-    if (!getMerchant(db, input.merchantId)) throw new DomainError("not_found", "Merchant not found.");
-    const before = getAccount(db, input.merchantId);
+  return inWriteTransaction(db, async () => {
+    if (!(await getMerchant(db, input.merchantId))) throw new DomainError("not_found", "Merchant not found.");
+    const before = await getAccount(db, input.merchantId);
     const delta = input.direction === "credit" ? input.points : -input.points;
-    const { entry, duplicate } = postEntry(db, {
+    const { entry, duplicate } = await postEntry(db, {
       merchantId: input.merchantId,
       type: "adjustment",
       availableDelta: delta,
@@ -113,7 +121,7 @@ export function adjustPoints(db: DB, raw: unknown, actor: Actor) {
       createdBy: actor.id,
     });
     if (!duplicate) {
-      writeAudit(db, {
+      await writeAudit(db, {
         actor,
         action: "points.adjust",
         entityType: "ledger_entry",
@@ -122,7 +130,7 @@ export function adjustPoints(db: DB, raw: unknown, actor: Actor) {
         summary: `${delta > 0 ? "Added" : "Removed"} ${Math.abs(delta).toLocaleString()} points`,
         reason: input.reason,
         before,
-        after: getAccount(db, input.merchantId),
+        after: await getAccount(db, input.merchantId),
       });
     }
     return { entry, duplicate };

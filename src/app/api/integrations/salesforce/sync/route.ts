@@ -24,6 +24,6 @@ export async function GET(request: NextRequest) {
   if (!client) {
     return NextResponse.json({ error: "Salesforce is not configured on this environment." }, { status: 503 });
   }
-  const report = await runSalesforceSync(getDb(), client, syncOptionsFromEnv());
+  const report = await runSalesforceSync(await getDb(), client, syncOptionsFromEnv());
   return NextResponse.json({ report }, { status: report.errors.length ? 207 : 200 });
 }

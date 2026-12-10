@@ -22,16 +22,16 @@ export const metadata = { title: "Merchant" };
 export default async function AdminMerchantPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
   const { id } = await params;
-  const db = getDb();
-  const merchant = getMerchant(db, id);
+  const db = await getDb();
+  const merchant = await getMerchant(db, id);
   if (!merchant) notFound();
-  const { account, tier, fundedDeals } = getMerchantSummary(db, id);
-  const ledger = listLedger(db, id);
-  const fundings = listFundingEvents(db, id);
-  const claims = listRedemptions(db, { merchantId: id });
-  const referrals = listReferrals(db, id);
-  const audit = listAudit(db, { merchantId: id, limit: 20 });
-  const recon = reconcileAccount(db, id);
+  const { account, tier, fundedDeals } = await getMerchantSummary(db, id);
+  const ledger = await listLedger(db, id);
+  const fundings = await listFundingEvents(db, id);
+  const claims = await listRedemptions(db, { merchantId: id });
+  const referrals = await listReferrals(db, id);
+  const audit = await listAudit(db, { merchantId: id, limit: 20 });
+  const recon = await reconcileAccount(db, id);
 
   return (
     <>

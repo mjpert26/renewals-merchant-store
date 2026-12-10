@@ -1,4 +1,4 @@
-import type { DB } from "@/lib/db";
+import type { DB, SqlValue } from "@/lib/db";
 import { newId, nowIso } from "@/lib/db";
 import type { AuditEntry } from "./types";
 
@@ -20,11 +20,10 @@ export interface AuditInput {
   createdAt?: string;
 }
 
-export function writeAudit(db: DB, input: AuditInput) {
-  db.prepare(
+export async function writeAudit(db: DB, input: AuditInput) {
+  await db.run(
     `INSERT INTO audit_log (id, actor_id, actor_name, action, entity_type, entity_id, merchant_id, summary, reason, before_json, after_json, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
     newId("au"),
     input.actor?.id ?? null,
     input.actor?.name ?? null,
@@ -72,9 +71,9 @@ function mapAudit(row: AuditRow): AuditEntry {
   };
 }
 
-export function listAudit(db: DB, filter: { merchantId?: string; entityType?: string; limit?: number } = {}) {
+export async function listAudit(db: DB, filter: { merchantId?: string; entityType?: string; limit?: number } = {}) {
   const clauses: string[] = [];
-  const params: unknown[] = [];
+  const params: SqlValue[] = [];
   if (filter.merchantId) {
     clauses.push("merchant_id = ?");
     params.push(filter.merchantId);
@@ -84,8 +83,10 @@ export function listAudit(db: DB, filter: { merchantId?: string; entityType?: st
     params.push(filter.entityType);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = db
-    .prepare(`SELECT * FROM audit_log ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-    .all(...params, filter.limit ?? 200) as AuditRow[];
+  const rows = await db.all<AuditRow>(
+    `SELECT * FROM audit_log ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+    ...params,
+    filter.limit ?? 200,
+  );
   return rows.map(mapAudit);
 }

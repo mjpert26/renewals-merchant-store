@@ -10,10 +10,10 @@ export const metadata = { title: "Program settings" };
 
 export default async function SettingsPage() {
   await requireAdminPage();
-  const db = getDb();
-  const settings = getSettings(db);
-  const meta = getSettingsMeta(db);
-  const history = listAudit(db, { entityType: "program_settings", limit: 10 });
+  const db = await getDb();
+  const settings = await getSettings(db);
+  const meta = await getSettingsMeta(db);
+  const history = await listAudit(db, { entityType: "program_settings", limit: 10 });
   return (
     <>
       <PageHeader

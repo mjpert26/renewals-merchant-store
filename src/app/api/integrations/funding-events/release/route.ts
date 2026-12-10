@@ -26,13 +26,15 @@ export async function POST(request: NextRequest) {
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Body must include source and externalId." }, { status: 400 });
 
-  const db = getDb();
-  const row = db
-    .prepare("SELECT id FROM funding_events WHERE source = ? AND external_id = ?")
-    .get(parsed.data.source, parsed.data.externalId) as { id: string } | undefined;
+  const db = await getDb();
+  const row = await db.get<{ id: string }>(
+    "SELECT id FROM funding_events WHERE source = ? AND external_id = ?",
+    parsed.data.source,
+    parsed.data.externalId,
+  );
   if (!row) return NextResponse.json({ error: "Funding event not found." }, { status: 404 });
   try {
-    const event = releaseFundingEvent(db, row.id, { id: `integration:${parsed.data.source}`, name: `${parsed.data.source} integration` });
+    const event = await releaseFundingEvent(db, row.id, { id: `integration:${parsed.data.source}`, name: `${parsed.data.source} integration` });
     return NextResponse.json({ externalId: parsed.data.externalId, status: event.status, points: event.points });
   } catch (error) {
     if (error instanceof DomainError) return NextResponse.json({ error: error.message }, { status: 409 });

@@ -35,7 +35,7 @@ export async function updateClaimStatusAction(input: {
 }): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    updateRedemptionStatus(getDb(), input.redemptionId, input.status, toActor(user), {
+    await updateRedemptionStatus(await getDb(), input.redemptionId, input.status, toActor(user), {
       note: input.note,
       trackingInfo: input.trackingInfo,
     });
@@ -49,7 +49,7 @@ export async function updateClaimStatusAction(input: {
 export async function adjustPointsAction(input: unknown): Promise<ActionResult<{ duplicate: boolean }>> {
   try {
     const user = await requireAdmin();
-    const { duplicate } = adjustPoints(getDb(), input, toActor(user));
+    const { duplicate } = await adjustPoints(await getDb(), input, toActor(user));
     refresh();
     return { ok: true, data: { duplicate } };
   } catch (error) {
@@ -70,8 +70,8 @@ export async function simulateFundingAction(input: {
     if (!Number.isFinite(input.fundedAmount) || input.fundedAmount < 1000 || input.fundedAmount > 5_000_000) {
       throw new DomainError("invalid_input", "Enter a funded amount between $1,000 and $5,000,000.");
     }
-    const { event, duplicate } = recordFundingEvent(
-      getDb(),
+    const { event, duplicate } = await recordFundingEvent(
+      await getDb(),
       {
         source: "simulated",
         externalId: input.externalId.trim() || `SIM-${randomUUID().slice(0, 8).toUpperCase()}`,
@@ -94,7 +94,7 @@ export async function simulateFundingAction(input: {
 export async function releaseFundingAction(fundingEventId: string): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    releaseFundingEvent(getDb(), fundingEventId, toActor(user));
+    await releaseFundingEvent(await getDb(), fundingEventId, toActor(user));
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -105,7 +105,7 @@ export async function releaseFundingAction(fundingEventId: string): Promise<Acti
 export async function reverseFundingAction(fundingEventId: string, reason: string): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    reverseFundingEvent(getDb(), fundingEventId, toActor(user), reason);
+    await reverseFundingEvent(await getDb(), fundingEventId, toActor(user), reason);
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -116,7 +116,7 @@ export async function reverseFundingAction(fundingEventId: string, reason: strin
 export async function saveRewardAction(rewardId: string | null, input: unknown): Promise<ActionResult<{ id: string; slug: string }>> {
   try {
     const user = await requireAdmin();
-    const reward = saveReward(getDb(), rewardId, input, toActor(user));
+    const reward = await saveReward(await getDb(), rewardId, input, toActor(user));
     refresh();
     return { ok: true, data: { id: reward.id, slug: reward.slug } };
   } catch (error) {
@@ -127,7 +127,7 @@ export async function saveRewardAction(rewardId: string | null, input: unknown):
 export async function saveSettingsAction(settings: unknown, reason: string): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    saveSettings(getDb(), settings, toActor(user), reason);
+    await saveSettings(await getDb(), settings, toActor(user), reason);
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -138,7 +138,7 @@ export async function saveSettingsAction(settings: unknown, reason: string): Pro
 export async function updateReferralStatusAction(referralId: string, status: ReferralStatus): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    updateReferralStatus(getDb(), referralId, status, toActor(user));
+    await updateReferralStatus(await getDb(), referralId, status, toActor(user));
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -149,7 +149,7 @@ export async function updateReferralStatusAction(referralId: string, status: Ref
 export async function closeSupportRequestAction(id: string): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    closeSupportRequest(getDb(), id, toActor(user));
+    await closeSupportRequest(await getDb(), id, toActor(user));
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -160,10 +160,10 @@ export async function closeSupportRequestAction(id: string): Promise<ActionResul
 export async function runDailyJobsAction(): Promise<ActionResult<{ anniversaries: number }>> {
   try {
     const user = await requireAdmin();
-    const db = getDb();
-    const anniversaries = inWriteTransaction(db, () => {
-      const count = awardDueAnniversaries(db, getSettings(db));
-      writeAudit(db, {
+    const db = await getDb();
+    const anniversaries = await inWriteTransaction(db, async () => {
+      const count = await awardDueAnniversaries(db, await getSettings(db));
+      await writeAudit(db, {
         actor: toActor(user),
         action: "jobs.daily",
         entityType: "program",
@@ -183,7 +183,7 @@ export async function resetDemoDataAction(): Promise<ActionResult> {
   try {
     await requireAdmin();
     if (!isDemoMode()) throw new DomainError("forbidden", "Resetting data is only available in demo mode.");
-    resetDatabase();
+    await resetDatabase();
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -198,9 +198,9 @@ export async function runSalesforceSyncAction(): Promise<ActionResult<{ summary:
     const user = await requireAdmin();
     const client = getSalesforceClient();
     if (!client) throw new DomainError("not_configured", "Salesforce is not connected on this environment.");
-    const db = getDb();
+    const db = await getDb();
     const report = await runSalesforceSync(db, client, syncOptionsFromEnv());
-    writeAudit(db, {
+    await writeAudit(db, {
       actor: toActor(user),
       action: "salesforce.sync",
       entityType: "integration",
@@ -223,7 +223,7 @@ export async function runSalesforceSyncAction(): Promise<ActionResult<{ summary:
 export async function resolveSyncIssueAction(input: { issueId: string; award: boolean; note: string }): Promise<ActionResult> {
   try {
     const user = await requireAdmin();
-    resolveSyncIssue(getDb(), input.issueId, toActor(user), { award: input.award, note: input.note });
+    await resolveSyncIssue(await getDb(), input.issueId, toActor(user), { award: input.award, note: input.note });
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -234,7 +234,7 @@ export async function resolveSyncIssueAction(input: { issueId: string; award: bo
 export async function retryCrmTaskAction(id: string): Promise<ActionResult> {
   try {
     await requireAdmin();
-    retryOutboxItem(getDb(), id);
+    await retryOutboxItem(await getDb(), id);
     deliverCrmTasksSoon();
     refresh();
     return { ok: true, data: undefined };

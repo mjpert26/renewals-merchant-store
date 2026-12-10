@@ -5,7 +5,7 @@ import { isDemoMode } from "@/lib/env";
 
 export default async function MerchantLayout({ children }: { children: React.ReactNode }) {
   const user = await requireMerchantPage();
-  const { merchant, account, tier } = loadMerchantContext(user.merchantId);
+  const { merchant, account, tier } = await loadMerchantContext(user.merchantId);
   return (
     <AppShell
       area="merchant"

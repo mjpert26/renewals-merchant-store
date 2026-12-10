@@ -13,7 +13,7 @@ export function deliverCrmTasksSoon() {
   if (!client) return;
   after(async () => {
     try {
-      await deliverOutbox(getDb(), client);
+      await deliverOutbox(await getDb(), client);
     } catch (error) {
       console.error("Salesforce task delivery failed; it will be retried by the scheduled sync.", error);
     }

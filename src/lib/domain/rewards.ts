@@ -73,11 +73,11 @@ function mapReward(row: RewardRow, variants: RewardVariant[]): Reward {
   };
 }
 
-export function listRewards(db: DB, opts: { includeInactive?: boolean } = {}): Reward[] {
-  const rows = db
-    .prepare(`SELECT * FROM rewards ${opts.includeInactive ? "" : "WHERE active = 1"} ORDER BY sort_order, name`)
-    .all() as RewardRow[];
-  const variantRows = db.prepare("SELECT * FROM reward_variants ORDER BY sort_order, points_cost").all() as VariantRow[];
+export async function listRewards(db: DB, opts: { includeInactive?: boolean } = {}): Promise<Reward[]> {
+  const rows = await db.all<RewardRow>(
+    `SELECT * FROM rewards ${opts.includeInactive ? "" : "WHERE active = 1"} ORDER BY sort_order, name`,
+  );
+  const variantRows = await db.all<VariantRow>("SELECT * FROM reward_variants ORDER BY sort_order, points_cost");
   return rows.map((row) =>
     mapReward(
       row,
@@ -88,14 +88,16 @@ export function listRewards(db: DB, opts: { includeInactive?: boolean } = {}): R
   );
 }
 
-export function getReward(db: DB, idOrSlug: string, opts: { includeInactive?: boolean } = {}): Reward | null {
-  const row = db.prepare("SELECT * FROM rewards WHERE id = ? OR slug = ?").get(idOrSlug, idOrSlug) as
-    | RewardRow
-    | undefined;
+export async function getReward(
+  db: DB,
+  idOrSlug: string,
+  opts: { includeInactive?: boolean } = {},
+): Promise<Reward | null> {
+  const row = await db.get<RewardRow>("SELECT * FROM rewards WHERE id = ? OR slug = ?", idOrSlug, idOrSlug);
   if (!row) return null;
   if (!opts.includeInactive && row.active !== 1) return null;
   const variants = (
-    db.prepare("SELECT * FROM reward_variants WHERE reward_id = ? ORDER BY sort_order, points_cost").all(row.id) as VariantRow[]
+    await db.all<VariantRow>("SELECT * FROM reward_variants WHERE reward_id = ? ORDER BY sort_order, points_cost", row.id)
   )
     .filter((v) => opts.includeInactive || v.active === 1)
     .map(mapVariant);
@@ -137,7 +139,7 @@ export const rewardInputSchema = z.object({
 
 export type RewardInput = z.infer<typeof rewardInputSchema>;
 
-export function saveReward(db: DB, rewardId: string | null, input: unknown, actor: Actor): Reward {
+export async function saveReward(db: DB, rewardId: string | null, input: unknown, actor: Actor): Promise<Reward> {
   const parsed = rewardInputSchema.safeParse(input);
   if (!parsed.success) throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Reward is not valid.");
   const data = parsed.data;
@@ -145,11 +147,11 @@ export function saveReward(db: DB, rewardId: string | null, input: unknown, acto
     throw new DomainError("invalid_input", "At least one price option must be active.");
   }
 
-  return inWriteTransaction(db, () => {
-    const slugOwner = db.prepare("SELECT id FROM rewards WHERE slug = ?").get(data.slug) as { id: string } | undefined;
+  return inWriteTransaction(db, async () => {
+    const slugOwner = await db.get<{ id: string }>("SELECT id FROM rewards WHERE slug = ?", data.slug);
     if (slugOwner && slugOwner.id !== rewardId) throw new DomainError("duplicate", "Another reward already uses that URL.");
 
-    const before = rewardId ? getReward(db, rewardId, { includeInactive: true }) : null;
+    const before = rewardId ? await getReward(db, rewardId, { includeInactive: true }) : null;
     if (rewardId && !before) throw new DomainError("not_found", "Reward not found.");
     const id = rewardId ?? newId("rw");
     const now = nowIso();
@@ -171,41 +173,84 @@ export function saveReward(db: DB, rewardId: string | null, input: unknown, acto
       updated_at: now,
     };
     if (before) {
-      db.prepare(
-        `UPDATE rewards SET slug=@slug, name=@name, category=@category, tagline=@tagline, description=@description, image=@image,
-          min_tier=@min_tier, delivery_method=@delivery_method, delivery_estimate=@delivery_estimate, terms=@terms,
-          inventory=@inventory, active=@active, featured=@featured, updated_at=@updated_at WHERE id=@id`,
-      ).run(row);
+      await db.run(
+        `UPDATE rewards SET slug=?, name=?, category=?, tagline=?, description=?, image=?,
+          min_tier=?, delivery_method=?, delivery_estimate=?, terms=?,
+          inventory=?, active=?, featured=?, updated_at=? WHERE id=?`,
+        row.slug,
+        row.name,
+        row.category,
+        row.tagline,
+        row.description,
+        row.image,
+        row.min_tier,
+        row.delivery_method,
+        row.delivery_estimate,
+        row.terms,
+        row.inventory,
+        row.active,
+        row.featured,
+        row.updated_at,
+        row.id,
+      );
     } else {
-      const maxSort = (db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM rewards").get() as { m: number }).m;
-      db.prepare(
+      const maxSort = (await db.get<{ m: number }>("SELECT COALESCE(MAX(sort_order), 0) AS m FROM rewards"))!.m;
+      await db.run(
         `INSERT INTO rewards (id, slug, name, category, tagline, description, image, min_tier, delivery_method, delivery_estimate,
           terms, inventory, active, featured, option_field, sort_order, updated_at)
-         VALUES (@id, @slug, @name, @category, @tagline, @description, @image, @min_tier, @delivery_method, @delivery_estimate,
-          @terms, @inventory, @active, @featured, NULL, @sort_order, @updated_at)`,
-      ).run({ ...row, sort_order: maxSort + 1 });
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+        row.id,
+        row.slug,
+        row.name,
+        row.category,
+        row.tagline,
+        row.description,
+        row.image,
+        row.min_tier,
+        row.delivery_method,
+        row.delivery_estimate,
+        row.terms,
+        row.inventory,
+        row.active,
+        row.featured,
+        maxSort + 1,
+        row.updated_at,
+      );
     }
 
     // Variants that are referenced by redemptions are never deleted, only deactivated.
     const keepIds = new Set(data.variants.filter((v) => v.id).map((v) => v.id));
     for (const existing of before?.variants ?? []) {
-      if (!keepIds.has(existing.id)) db.prepare("UPDATE reward_variants SET active = 0 WHERE id = ?").run(existing.id);
+      if (!keepIds.has(existing.id)) await db.run("UPDATE reward_variants SET active = 0 WHERE id = ?", existing.id);
     }
-    data.variants.forEach((v, index) => {
+    for (const [index, v] of data.variants.entries()) {
       const ownedByReward = v.id && before?.variants.some((existing) => existing.id === v.id);
       if (ownedByReward) {
-        db.prepare(
+        await db.run(
           "UPDATE reward_variants SET label = ?, points_cost = ?, value_cents = ?, active = ?, sort_order = ? WHERE id = ?",
-        ).run(v.label, v.pointsCost, v.valueCents ?? null, v.active ? 1 : 0, index, v.id);
+          v.label,
+          v.pointsCost,
+          v.valueCents ?? null,
+          v.active ? 1 : 0,
+          index,
+          v.id,
+        );
       } else {
-        db.prepare(
+        await db.run(
           "INSERT INTO reward_variants (id, reward_id, label, points_cost, value_cents, active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ).run(newId("rv"), id, v.label, v.pointsCost, v.valueCents ?? null, v.active ? 1 : 0, index);
+          newId("rv"),
+          id,
+          v.label,
+          v.pointsCost,
+          v.valueCents ?? null,
+          v.active ? 1 : 0,
+          index,
+        );
       }
-    });
+    }
 
-    const after = getReward(db, id, { includeInactive: true })!;
-    writeAudit(db, {
+    const after = (await getReward(db, id, { includeInactive: true }))!;
+    await writeAudit(db, {
       actor,
       action: before ? "reward.update" : "reward.create",
       entityType: "reward",

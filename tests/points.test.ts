@@ -1,8 +1,6 @@
+import { freshDb } from "./test-db";
 import { describe, it, expect, beforeEach } from "vitest";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { openDatabase, type DB } from "@/lib/db";
+import type { DB } from "@/lib/db";
 import { getAccount, reconcileAccount, listLedger } from "@/lib/domain/ledger";
 import { recordFundingEvent, releaseFundingEvent, reverseFundingEvent } from "@/lib/domain/funding";
 import { redeemReward, updateRedemptionStatus, getRedemption, listRedemptions } from "@/lib/domain/redemptions";
@@ -16,14 +14,10 @@ import type { Actor } from "@/lib/domain/audit";
 const JORDAN: Actor = { id: "usr_jordan", name: "Jordan Reyes" };
 const STAFF: Actor = { id: "usr_renewals", name: "Renewals Manager" };
 
-function freshDb(): DB {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rewards-test-"));
-  return openDatabase(path.join(dir, "test.db"));
-}
 
-function expectDomainError(fn: () => unknown, code: string) {
+async function expectDomainError(fn: () => Promise<unknown>, code: string) {
   try {
-    fn();
+    await fn();
   } catch (error) {
     expect(error).toBeInstanceOf(DomainError);
     expect((error as DomainError).code).toBe(code);
@@ -36,9 +30,9 @@ let key = 0;
 const nextKey = () => `test-key-${Date.now()}-${++key}`;
 
 describe("demo fixture", () => {
-  it("matches the mockup balances and reconciles with the ledger", () => {
-    const db = freshDb();
-    const summary = getMerchantSummary(db, "mer_coastal");
+  it("matches the mockup balances and reconciles with the ledger", async () => {
+    const db = await freshDb();
+    const summary = await getMerchantSummary(db, "mer_coastal");
     expect(summary.account).toEqual({
       merchantId: "mer_coastal",
       available: 5250,
@@ -50,22 +44,22 @@ describe("demo fixture", () => {
     expect(summary.tier.pointsToNext).toBe(7250);
     expect(summary.fundedDeals).toBe(4);
     for (const id of ["mer_coastal", "mer_harbor", "mer_summit"]) {
-      expect(reconcileAccount(db, id).matches).toBe(true);
+      expect((await reconcileAccount(db, id)).matches).toBe(true);
     }
   });
 });
 
 describe("redemption", () => {
   let db: DB;
-  beforeEach(() => {
-    db = freshDb();
+  beforeEach(async () => {
+    db = await freshDb();
   });
 
-  it("redeems an eligible reward, deducts points and records a claim", () => {
-    const reward = getReward(db, "premium-headphones")!;
+  it("redeems an eligible reward, deducts points and records a claim", async () => {
+    const reward = (await getReward(db, "premium-headphones"))!;
     const stockBefore = reward.inventory!;
     const variant = reward.variants[0];
-    const { redemption, duplicate } = redeemReward(
+    const { redemption, duplicate } = await redeemReward(
       db,
       "mer_coastal",
       {
@@ -83,17 +77,17 @@ describe("redemption", () => {
     expect(duplicate).toBe(false);
     expect(redemption.status).toBe("requested");
     expect(redemption.balanceAfter).toBe(750);
-    const account = getAccount(db, "mer_coastal");
+    const account = await getAccount(db, "mer_coastal");
     expect(account.available).toBe(750);
     expect(account.redeemed).toBe(7000);
     expect(account.pending).toBe(3200);
-    expect(listLedger(db, "mer_coastal")[0].type).toBe("redeem");
-    expect(reconcileAccount(db, "mer_coastal").matches).toBe(true);
-    expect(getReward(db, "premium-headphones")!.inventory).toBe(stockBefore - 1);
+    expect((await listLedger(db, "mer_coastal"))[0].type).toBe("redeem");
+    expect((await reconcileAccount(db, "mer_coastal")).matches).toBe(true);
+    expect((await getReward(db, "premium-headphones"))!.inventory).toBe(stockBefore - 1);
   });
 
-  it("returns the original claim when the same submission is repeated", () => {
-    const reward = getReward(db, "digital-prepaid-card")!;
+  it("returns the original claim when the same submission is repeated", async () => {
+    const reward = (await getReward(db, "digital-prepaid-card"))!;
     const input = {
       rewardId: reward.id,
       variantId: reward.variants[1].id,
@@ -101,18 +95,18 @@ describe("redemption", () => {
       expectedCost: 3000,
       details: { deliveryEmail: "jordan@coastalkitchen.example" },
     };
-    const first = redeemReward(db, "mer_coastal", input, JORDAN);
-    const second = redeemReward(db, "mer_coastal", input, JORDAN);
+    const first = await redeemReward(db, "mer_coastal", input, JORDAN);
+    const second = await redeemReward(db, "mer_coastal", input, JORDAN);
     expect(second.duplicate).toBe(true);
     expect(second.redemption.id).toBe(first.redemption.id);
-    expect(getAccount(db, "mer_coastal").available).toBe(2250);
-    expect(listRedemptions(db, { merchantId: "mer_coastal" })).toHaveLength(3);
+    expect((await getAccount(db, "mer_coastal")).available).toBe(2250);
+    expect(await listRedemptions(db, { merchantId: "mer_coastal" })).toHaveLength(3);
   });
 
-  it("rejects rewards the merchant cannot afford and never spends pending points", () => {
-    const reward = getReward(db, "digital-prepaid-card")!;
+  it("rejects rewards the merchant cannot afford and never spends pending points", async () => {
+    const reward = (await getReward(db, "digital-prepaid-card"))!;
     // $100 card costs 6,000. Available is 5,250; pending 3,200 must not count.
-    expectDomainError(
+    await expectDomainError(
       () =>
         redeemReward(
           db,
@@ -128,12 +122,12 @@ describe("redemption", () => {
         ),
       "insufficient_points",
     );
-    expect(getAccount(db, "mer_coastal").available).toBe(5250);
+    expect((await getAccount(db, "mer_coastal")).available).toBe(5250);
   });
 
-  it("rejects tier-locked, out-of-stock and inactive rewards", () => {
-    const watch = getReward(db, "smart-watch")!;
-    expectDomainError(
+  it("rejects tier-locked, out-of-stock and inactive rewards", async () => {
+    const watch = (await getReward(db, "smart-watch"))!;
+    await expectDomainError(
       () =>
         redeemReward(
           db,
@@ -143,8 +137,8 @@ describe("redemption", () => {
         ),
       "tier_locked",
     );
-    const padfolio = getReward(db, "leather-padfolio")!;
-    expectDomainError(
+    const padfolio = (await getReward(db, "leather-padfolio"))!;
+    await expectDomainError(
       () =>
         redeemReward(
           db,
@@ -154,8 +148,8 @@ describe("redemption", () => {
         ),
       "out_of_stock",
     );
-    const trees = getReward(db, "plant-100-trees")!;
-    saveReward(
+    const trees = (await getReward(db, "plant-100-trees"))!;
+    await saveReward(
       db,
       trees.id,
       {
@@ -165,7 +159,7 @@ describe("redemption", () => {
       },
       STAFF,
     );
-    expectDomainError(
+    await expectDomainError(
       () =>
         redeemReward(
           db,
@@ -175,12 +169,12 @@ describe("redemption", () => {
         ),
       "reward_unavailable",
     );
-    expect(getAccount(db, "mer_coastal").available).toBe(5250);
+    expect((await getAccount(db, "mer_coastal")).available).toBe(5250);
   });
 
-  it("rejects a stale price sent by the client", () => {
-    const reward = getReward(db, "plant-100-trees")!;
-    expectDomainError(
+  it("rejects a stale price sent by the client", async () => {
+    const reward = (await getReward(db, "plant-100-trees"))!;
+    await expectDomainError(
       () =>
         redeemReward(
           db,
@@ -192,30 +186,33 @@ describe("redemption", () => {
     );
   });
 
-  it("cannot overspend when many different requests arrive for the same balance", () => {
-    const reward = getReward(db, "credit-concierge-review")!; // 2,500 points
-    const results = Array.from({ length: 5 }, () => {
+  it("cannot overspend when many different requests arrive for the same balance", async () => {
+    const reward = (await getReward(db, "credit-concierge-review"))!; // 2,500 points
+    const results: unknown[] = [];
+    for (let i = 0; i < 5; i++) {
       try {
-        return redeemReward(
-          db,
-          "mer_coastal",
-          { rewardId: reward.id, variantId: reward.variants[0].id, idempotencyKey: nextKey(), expectedCost: 2500, details: {} },
-          JORDAN,
+        results.push(
+          await redeemReward(
+            db,
+            "mer_coastal",
+            { rewardId: reward.id, variantId: reward.variants[0].id, idempotencyKey: nextKey(), expectedCost: 2500, details: {} },
+            JORDAN,
+          ),
         );
       } catch (error) {
-        return error;
+        results.push(error);
       }
-    });
+    }
     const successes = results.filter((r) => !(r instanceof Error));
     expect(successes).toHaveLength(2);
-    expect(getAccount(db, "mer_coastal").available).toBe(250);
-    expect(reconcileAccount(db, "mer_coastal").matches).toBe(true);
+    expect((await getAccount(db, "mer_coastal")).available).toBe(250);
+    expect((await reconcileAccount(db, "mer_coastal")).matches).toBe(true);
   });
 
-  it("refunds points and restores inventory when staff cancel a claim", () => {
-    const reward = getReward(db, "premium-headphones")!;
+  it("refunds points and restores inventory when staff cancel a claim", async () => {
+    const reward = (await getReward(db, "premium-headphones"))!;
     const stockBefore = reward.inventory!;
-    const { redemption } = redeemReward(
+    const { redemption } = await redeemReward(
       db,
       "mer_coastal",
       {
@@ -230,19 +227,19 @@ describe("redemption", () => {
       },
       JORDAN,
     );
-    expectDomainError(() => updateRedemptionStatus(db, redemption.id, "canceled", STAFF), "reason_required");
-    updateRedemptionStatus(db, redemption.id, "canceled", STAFF, { note: "Color backordered; merchant asked to cancel." });
-    expect(getAccount(db, "mer_coastal").available).toBe(5250);
-    expect(getAccount(db, "mer_coastal").redeemed).toBe(2500);
-    expect(getReward(db, "premium-headphones")!.inventory).toBe(stockBefore);
-    expectDomainError(() => updateRedemptionStatus(db, redemption.id, "fulfilled", STAFF), "invalid_transition");
-    expect(reconcileAccount(db, "mer_coastal").matches).toBe(true);
+    await expectDomainError(() => updateRedemptionStatus(db, redemption.id, "canceled", STAFF), "reason_required");
+    await updateRedemptionStatus(db, redemption.id, "canceled", STAFF, { note: "Color backordered; merchant asked to cancel." });
+    expect((await getAccount(db, "mer_coastal")).available).toBe(5250);
+    expect((await getAccount(db, "mer_coastal")).redeemed).toBe(2500);
+    expect((await getReward(db, "premium-headphones"))!.inventory).toBe(stockBefore);
+    await expectDomainError(() => updateRedemptionStatus(db, redemption.id, "fulfilled", STAFF), "invalid_transition");
+    expect((await reconcileAccount(db, "mer_coastal")).matches).toBe(true);
   });
 });
 
 describe("funding events", () => {
-  it("awards pending points once per external id, even when replayed", () => {
-    const db = freshDb();
+  it("awards pending points once per external id, even when replayed", async () => {
+    const db = await freshDb();
     const event = {
       source: "n8n",
       externalId: "DEMO-FUND-REPLAY-1",
@@ -251,35 +248,35 @@ describe("funding events", () => {
       fundedAmountCents: 50_000_00,
       fundedAt: "2026-10-19T15:00:00.000Z",
     };
-    const first = recordFundingEvent(db, event);
-    const second = recordFundingEvent(db, event);
+    const first = await recordFundingEvent(db, event);
+    const second = await recordFundingEvent(db, event);
     expect(first.duplicate).toBe(false);
     expect(second.duplicate).toBe(true);
     expect(second.event.id).toBe(first.event.id);
-    expect(getAccount(db, "mer_harbor").pending).toBe(1000);
+    expect((await getAccount(db, "mer_harbor")).pending).toBe(1000);
     // Release is also single-shot.
-    releaseFundingEvent(db, first.event.id, STAFF);
-    expectDomainError(() => releaseFundingEvent(db, first.event.id, STAFF), "invalid_transition");
-    const account = getAccount(db, "mer_harbor");
+    await releaseFundingEvent(db, first.event.id, STAFF);
+    await expectDomainError(() => releaseFundingEvent(db, first.event.id, STAFF), "invalid_transition");
+    const account = await getAccount(db, "mer_harbor");
     expect(account.pending).toBe(0);
     expect(account.available).toBe(250 + 1000);
-    expect(reconcileAccount(db, "mer_harbor").matches).toBe(true);
+    expect((await reconcileAccount(db, "mer_harbor")).matches).toBe(true);
   });
 
-  it("reverses pending points with a reason", () => {
-    const db = freshDb();
-    const pending = db.prepare("SELECT id FROM funding_events WHERE merchant_id = 'mer_coastal' AND status = 'pending'").get() as {
-      id: string;
-    };
-    expectDomainError(() => reverseFundingEvent(db, pending.id, STAFF, " "), "reason_required");
-    reverseFundingEvent(db, pending.id, STAFF, "Deal unwound before first payment.");
-    expect(getAccount(db, "mer_coastal").pending).toBe(0);
-    expect(getAccount(db, "mer_coastal").available).toBe(5250);
+  it("reverses pending points with a reason", async () => {
+    const db = await freshDb();
+    const pending = (await db.get<{ id: string }>(
+      "SELECT id FROM funding_events WHERE merchant_id = 'mer_coastal' AND status = 'pending'",
+    ))!;
+    await expectDomainError(() => reverseFundingEvent(db, pending.id, STAFF, " "), "reason_required");
+    await reverseFundingEvent(db, pending.id, STAFF, "Deal unwound before first payment.");
+    expect((await getAccount(db, "mer_coastal")).pending).toBe(0);
+    expect((await getAccount(db, "mer_coastal")).available).toBe(5250);
   });
 
-  it("rejects events for unknown merchants", () => {
-    const db = freshDb();
-    expectDomainError(
+  it("rejects events for unknown merchants", async () => {
+    const db = await freshDb();
+    await expectDomainError(
       () =>
         recordFundingEvent(db, {
           source: "salesforce",
@@ -295,13 +292,13 @@ describe("funding events", () => {
 });
 
 describe("adjustments and audit", () => {
-  it("requires a reason, cannot overdraw and writes an audit entry", () => {
-    const db = freshDb();
-    expectDomainError(
+  it("requires a reason, cannot overdraw and writes an audit entry", async () => {
+    const db = await freshDb();
+    await expectDomainError(
       () => adjustPoints(db, { merchantId: "mer_harbor", direction: "credit", points: 100, reason: "", idempotencyKey: nextKey() }, STAFF),
       "invalid_input",
     );
-    expectDomainError(
+    await expectDomainError(
       () =>
         adjustPoints(
           db,
@@ -311,29 +308,29 @@ describe("adjustments and audit", () => {
       "insufficient_points",
     );
     const k = nextKey();
-    adjustPoints(db, { merchantId: "mer_harbor", direction: "credit", points: 300, reason: "Goodwill credit for a delayed order", idempotencyKey: k }, STAFF);
-    adjustPoints(db, { merchantId: "mer_harbor", direction: "credit", points: 300, reason: "Goodwill credit for a delayed order", idempotencyKey: k }, STAFF);
-    expect(getAccount(db, "mer_harbor").available).toBe(550);
-    const audit = listAudit(db, { merchantId: "mer_harbor" }).filter((a) => a.action === "points.adjust");
+    await adjustPoints(db, { merchantId: "mer_harbor", direction: "credit", points: 300, reason: "Goodwill credit for a delayed order", idempotencyKey: k }, STAFF);
+    await adjustPoints(db, { merchantId: "mer_harbor", direction: "credit", points: 300, reason: "Goodwill credit for a delayed order", idempotencyKey: k }, STAFF);
+    expect((await getAccount(db, "mer_harbor")).available).toBe(550);
+    const audit = (await listAudit(db, { merchantId: "mer_harbor" })).filter((a) => a.action === "points.adjust");
     expect(audit).toHaveLength(1);
     expect(audit[0].reason).toBe("Goodwill credit for a delayed order");
-    expect(reconcileAccount(db, "mer_harbor").matches).toBe(true);
+    expect((await reconcileAccount(db, "mer_harbor")).matches).toBe(true);
   });
 });
 
 describe("referrals", () => {
-  it("awards the referral bonus once when funded", () => {
-    const db = freshDb();
-    const referral = submitReferral(
+  it("awards the referral bonus once when funded", async () => {
+    const db = await freshDb();
+    const referral = await submitReferral(
       db,
       "mer_harbor",
       { businessName: "Bayside Florist", ownerName: "Lena Ortiz", contact: "lena@baysideflorist.com", consent: true },
       { id: "usr_priya", name: "Priya Natarajan" },
     );
-    updateReferralStatus(db, referral.id, "funded", STAFF);
-    expectDomainError(() => updateReferralStatus(db, referral.id, "funded", STAFF), "invalid_transition");
-    expect(getAccount(db, "mer_harbor").available).toBe(250 + 1500);
-    expectDomainError(
+    await updateReferralStatus(db, referral.id, "funded", STAFF);
+    await expectDomainError(() => updateReferralStatus(db, referral.id, "funded", STAFF), "invalid_transition");
+    expect((await getAccount(db, "mer_harbor")).available).toBe(250 + 1500);
+    await expectDomainError(
       () =>
         submitReferral(
           db,
@@ -347,10 +344,10 @@ describe("referrals", () => {
 });
 
 describe("merchant isolation", () => {
-  it("does not return another merchant's claim", () => {
-    const db = freshDb();
-    const summitClaim = listRedemptions(db, { merchantId: "mer_summit" })[0];
-    expect(getRedemption(db, summitClaim.id, { merchantId: "mer_coastal" })).toBeNull();
-    expect(getRedemption(db, summitClaim.id, { merchantId: "mer_summit" })?.id).toBe(summitClaim.id);
+  it("does not return another merchant's claim", async () => {
+    const db = await freshDb();
+    const summitClaim = (await listRedemptions(db, { merchantId: "mer_summit" }))[0];
+    expect(await getRedemption(db, summitClaim.id, { merchantId: "mer_coastal" })).toBeNull();
+    expect((await getRedemption(db, summitClaim.id, { merchantId: "mer_summit" }))?.id).toBe(summitClaim.id);
   });
 });

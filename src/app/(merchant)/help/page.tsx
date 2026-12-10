@@ -11,8 +11,8 @@ export const metadata = { title: "Help & preferences" };
 
 export default async function HelpPage() {
   const user = await requireMerchantPage();
-  const { db, merchant, settings } = loadMerchantContext(user.merchantId);
-  const prefs = getPreferences(db, merchant.id);
+  const { db, merchant, settings } = await loadMerchantContext(user.merchantId);
+  const prefs = await getPreferences(db, merchant.id);
   const [silver, gold, platinum] = [...settings.tiers].sort((a, b) => a.threshold - b.threshold);
   const tel = (s: string) => s.replace(/[^\d+]/g, "");
 

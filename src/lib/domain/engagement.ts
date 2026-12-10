@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DB } from "@/lib/db";
+import type { DB, SqlValue } from "@/lib/db";
 import { inWriteTransaction, newId, nowIso } from "@/lib/db";
 import type { NotificationPreferences, Referral, ReferralStatus, SupportRequest } from "./types";
 import { getSettings } from "./settings-store";
@@ -58,42 +58,48 @@ function mapReferral(r: ReferralRow): Referral {
   };
 }
 
-export function listReferrals(db: DB, merchantId?: string): Referral[] {
-  const rows = (merchantId
-    ? db.prepare("SELECT * FROM referrals WHERE merchant_id = ? ORDER BY created_at DESC").all(merchantId)
-    : db.prepare("SELECT * FROM referrals ORDER BY created_at DESC").all()) as ReferralRow[];
+export async function listReferrals(db: DB, merchantId?: string): Promise<Referral[]> {
+  const rows = merchantId
+    ? await db.all<ReferralRow>("SELECT * FROM referrals WHERE merchant_id = ? ORDER BY created_at DESC", merchantId)
+    : await db.all<ReferralRow>("SELECT * FROM referrals ORDER BY created_at DESC");
   return rows.map(mapReferral);
 }
 
-export function referralsThisYear(db: DB, merchantId: string, now = new Date()) {
+export async function referralsThisYear(db: DB, merchantId: string, now = new Date()) {
   const start = new Date(Date.UTC(now.getUTCFullYear(), 0, 1)).toISOString();
-  return (
-    db.prepare("SELECT COUNT(*) AS n FROM referrals WHERE merchant_id = ? AND created_at >= ?").get(merchantId, start) as {
-      n: number;
-    }
-  ).n;
+  return (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM referrals WHERE merchant_id = ? AND created_at >= ?", merchantId, start))!
+    .n;
 }
 
-export function submitReferral(db: DB, merchantId: string, raw: unknown, actor: Actor): Referral {
+export async function submitReferral(db: DB, merchantId: string, raw: unknown, actor: Actor): Promise<Referral> {
   const parsed = referralInputSchema.safeParse(raw);
   if (!parsed.success) throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Check the referral details.");
   const input = parsed.data;
-  return inWriteTransaction(db, () => {
-    const settings = getSettings(db);
-    if (referralsThisYear(db, merchantId) >= settings.referrals.maxPerYear) {
+  return inWriteTransaction(db, async () => {
+    const settings = await getSettings(db);
+    if ((await referralsThisYear(db, merchantId)) >= settings.referrals.maxPerYear) {
       throw new DomainError("limit_reached", `You've reached this year's limit of ${settings.referrals.maxPerYear} referrals. Thank you!`);
     }
-    const dup = db
-      .prepare("SELECT 1 FROM referrals WHERE merchant_id = ? AND lower(business_name) = lower(?) AND status != 'not_funded'")
-      .get(merchantId, input.businessName);
+    const dup = await db.get(
+      "SELECT 1 FROM referrals WHERE merchant_id = ? AND lower(business_name) = lower(CAST(? AS TEXT)) AND status != 'not_funded'",
+      merchantId,
+      input.businessName,
+    );
     if (dup) throw new DomainError("duplicate", "You've already referred this business. We'll keep you posted on it.");
     const id = newId("rf");
     const now = nowIso();
-    db.prepare(
+    await db.run(
       `INSERT INTO referrals (id, merchant_id, business_name, owner_name, contact, consent, status, bonus_points, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 1, 'submitted', NULL, ?, ?)`,
-    ).run(id, merchantId, input.businessName, input.ownerName, input.contact, now, now);
-    writeAudit(db, {
+      id,
+      merchantId,
+      input.businessName,
+      input.ownerName,
+      input.contact,
+      now,
+      now,
+    );
+    await writeAudit(db, {
       actor,
       action: "referral.submit",
       entityType: "referral",
@@ -101,23 +107,23 @@ export function submitReferral(db: DB, merchantId: string, raw: unknown, actor: 
       merchantId,
       summary: `Referred ${input.businessName}`,
     });
-    return mapReferral(db.prepare("SELECT * FROM referrals WHERE id = ?").get(id) as ReferralRow);
+    return mapReferral((await db.get<ReferralRow>("SELECT * FROM referrals WHERE id = ?", id))!);
   });
 }
 
 /** Staff update. Marking a referral funded awards the referral bonus exactly once. */
-export function updateReferralStatus(db: DB, referralId: string, status: ReferralStatus, actor: Actor, at?: string) {
-  return inWriteTransaction(db, () => {
-    const row = db.prepare("SELECT * FROM referrals WHERE id = ?").get(referralId) as ReferralRow | undefined;
+export async function updateReferralStatus(db: DB, referralId: string, status: ReferralStatus, actor: Actor, at?: string) {
+  return inWriteTransaction(db, async () => {
+    const row = await db.get<ReferralRow>("SELECT * FROM referrals WHERE id = ?", referralId);
     if (!row) throw new DomainError("not_found", "Referral not found.");
     if (row.status === "funded") throw new DomainError("invalid_transition", "Funded referrals are final.");
     const now = at ?? nowIso();
     let bonus: number | null = null;
     if (status === "funded") {
-      const settings = getSettings(db);
+      const settings = await getSettings(db);
       bonus = settings.bonuses.referralFunded;
       if (bonus > 0) {
-        postEntry(db, {
+        await postEntry(db, {
           merchantId: row.merchant_id,
           type: "bonus",
           availableDelta: bonus,
@@ -131,10 +137,10 @@ export function updateReferralStatus(db: DB, referralId: string, status: Referra
           createdAt: now,
         });
       }
-      awardMilestone(db, row.merchant_id, "first_referral_funded", settings, now);
+      await awardMilestone(db, row.merchant_id, "first_referral_funded", settings, now);
     }
-    db.prepare("UPDATE referrals SET status = ?, bonus_points = ?, updated_at = ? WHERE id = ?").run(status, bonus, now, row.id);
-    writeAudit(db, {
+    await db.run("UPDATE referrals SET status = ?, bonus_points = ?, updated_at = ? WHERE id = ?", status, bonus, now, row.id);
+    await writeAudit(db, {
       actor,
       action: "referral.status",
       entityType: "referral",
@@ -166,22 +172,23 @@ export const preferencesSchema = z.object({
   pointsReleased: z.boolean(),
 });
 
-export function getPreferences(db: DB, merchantId: string): NotificationPreferences {
-  const row = db.prepare("SELECT prefs FROM notification_preferences WHERE merchant_id = ?").get(merchantId) as
-    | { prefs: string }
-    | undefined;
+export async function getPreferences(db: DB, merchantId: string): Promise<NotificationPreferences> {
+  const row = await db.get<{ prefs: string }>("SELECT prefs FROM notification_preferences WHERE merchant_id = ?", merchantId);
   if (!row) return DEFAULT_PREFERENCES;
   const parsed = preferencesSchema.safeParse(JSON.parse(row.prefs));
   return parsed.success ? parsed.data : DEFAULT_PREFERENCES;
 }
 
-export function savePreferences(db: DB, merchantId: string, raw: unknown): NotificationPreferences {
+export async function savePreferences(db: DB, merchantId: string, raw: unknown): Promise<NotificationPreferences> {
   const parsed = preferencesSchema.safeParse(raw);
   if (!parsed.success) throw new DomainError("invalid_input", "Preferences are not valid.");
-  db.prepare(
+  await db.run(
     `INSERT INTO notification_preferences (merchant_id, prefs, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(merchant_id) DO UPDATE SET prefs = excluded.prefs, updated_at = excluded.updated_at`,
-  ).run(merchantId, JSON.stringify(parsed.data), nowIso());
+    merchantId,
+    JSON.stringify(parsed.data),
+    nowIso(),
+  );
   return parsed.data;
 }
 
@@ -201,24 +208,32 @@ export const callbackSchema = z.object({
   phone: z.string().trim().regex(/^[+()\-.\s\d]{10,}$/, "Enter a phone number we can call."),
 });
 
-export function requestCallback(db: DB, merchantId: string, raw: unknown): SupportRequest {
+export async function requestCallback(db: DB, merchantId: string, raw: unknown): Promise<SupportRequest> {
   const parsed = callbackSchema.safeParse(raw);
   if (!parsed.success) throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Check the request.");
-  const open = db
-    .prepare("SELECT 1 FROM support_requests WHERE merchant_id = ? AND status = 'open' AND created_at >= ?")
-    .get(merchantId, new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+  const open = await db.get(
+    "SELECT 1 FROM support_requests WHERE merchant_id = ? AND status = 'open' AND created_at >= ?",
+    merchantId,
+    new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+  );
   if (open) throw new DomainError("duplicate", "You already have a callback request open. Your team will call you soon.");
   const id = newId("sr");
   const now = nowIso();
-  db.prepare(
+  await db.run(
     "INSERT INTO support_requests (id, merchant_id, topic, preferred_time, phone, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)",
-  ).run(id, merchantId, parsed.data.topic, parsed.data.preferredTime, parsed.data.phone, now);
+    id,
+    merchantId,
+    parsed.data.topic,
+    parsed.data.preferredTime,
+    parsed.data.phone,
+    now,
+  );
   return { id, merchantId, ...parsed.data, status: "open", createdAt: now };
 }
 
-export function listSupportRequests(db: DB, opts: { merchantId?: string; status?: "open" | "closed" } = {}) {
+export async function listSupportRequests(db: DB, opts: { merchantId?: string; status?: "open" | "closed" } = {}) {
   const clauses: string[] = [];
-  const params: unknown[] = [];
+  const params: SqlValue[] = [];
   if (opts.merchantId) {
     clauses.push("merchant_id = ?");
     params.push(opts.merchantId);
@@ -228,17 +243,16 @@ export function listSupportRequests(db: DB, opts: { merchantId?: string; status?
     params.push(opts.status);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  return (
-    db.prepare(`SELECT * FROM support_requests ${where} ORDER BY created_at DESC`).all(...params) as {
-      id: string;
-      merchant_id: string;
-      topic: string;
-      preferred_time: string;
-      phone: string;
-      status: "open" | "closed";
-      created_at: string;
-    }[]
-  ).map(
+  const rows = await db.all<{
+    id: string;
+    merchant_id: string;
+    topic: string;
+    preferred_time: string;
+    phone: string;
+    status: "open" | "closed";
+    created_at: string;
+  }>(`SELECT * FROM support_requests ${where} ORDER BY created_at DESC`, ...params);
+  return rows.map(
     (r): SupportRequest => ({
       id: r.id,
       merchantId: r.merchant_id,
@@ -251,18 +265,23 @@ export function listSupportRequests(db: DB, opts: { merchantId?: string; status?
   );
 }
 
-export function closeSupportRequest(db: DB, id: string, actor: Actor) {
-  const res = db.prepare("UPDATE support_requests SET status = 'closed' WHERE id = ? AND status = 'open'").run(id);
+export async function closeSupportRequest(db: DB, id: string, actor: Actor) {
+  const res = await db.run("UPDATE support_requests SET status = 'closed' WHERE id = ? AND status = 'open'", id);
   if (res.changes === 0) throw new DomainError("not_found", "Request not found or already closed.");
-  writeAudit(db, { actor, action: "support.close", entityType: "support_request", entityId: id, summary: "Closed callback request" });
+  await writeAudit(db, { actor, action: "support.close", entityType: "support_request", entityId: id, summary: "Closed callback request" });
 }
 
 // ---------- Dismissible notices ----------
 
-export function isDismissed(db: DB, merchantId: string, key: string) {
-  return !!db.prepare("SELECT 1 FROM dismissals WHERE merchant_id = ? AND key = ?").get(merchantId, key);
+export async function isDismissed(db: DB, merchantId: string, key: string) {
+  return !!(await db.get("SELECT 1 FROM dismissals WHERE merchant_id = ? AND key = ?", merchantId, key));
 }
 
-export function dismiss(db: DB, merchantId: string, key: string) {
-  db.prepare("INSERT OR IGNORE INTO dismissals (merchant_id, key, created_at) VALUES (?, ?, ?)").run(merchantId, key, nowIso());
+export async function dismiss(db: DB, merchantId: string, key: string) {
+  await db.run(
+    "INSERT INTO dismissals (merchant_id, key, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    merchantId,
+    key,
+    nowIso(),
+  );
 }

@@ -86,12 +86,9 @@ export function mapLedgerRow(row: LedgerRow): LedgerEntry {
  * inside a write transaction. Idempotent on idempotencyKey: re-posting the
  * same key returns the original entry and changes nothing.
  */
-export function postEntry(db: DB, input: PostEntryInput): PostEntryResult {
-  if (!db.inTransaction) throw new Error("postEntry must run inside a write transaction");
-
-  const existing = db
-    .prepare("SELECT * FROM ledger_entries WHERE idempotency_key = ?")
-    .get(input.idempotencyKey) as LedgerRow | undefined;
+export async function postEntry(db: DB, input: PostEntryInput): Promise<PostEntryResult> {
+  if (!db.inTransaction()) throw new Error("postEntry must run inside a write transaction");
+  const existing = await db.get<LedgerRow>("SELECT * FROM ledger_entries WHERE idempotency_key = ?", input.idempotencyKey);
   if (existing) {
     if (existing.merchant_id !== input.merchantId) {
       throw new DomainError("idempotency_conflict", "This request key was already used for a different account.");
@@ -107,7 +104,7 @@ export function postEntry(db: DB, input: PostEntryInput): PostEntryResult {
     throw new DomainError("reason_required", "A reason is required for manual adjustments.");
   }
 
-  const account = getAccount(db, input.merchantId);
+  const account = await getAccount(db, input.merchantId);
   if (account.available + input.availableDelta < 0) {
     throw new DomainError("insufficient_points", "Not enough available points for this transaction.");
   }
@@ -153,35 +150,54 @@ export function postEntry(db: DB, input: PostEntryInput): PostEntryResult {
     createdAt,
   };
 
-  db.prepare(
+  await db.run(
     `INSERT INTO ledger_entries (id, merchant_id, type, available_delta, pending_delta, title, detail, ref_type, ref_id,
       idempotency_key, reason, created_by, created_at)
-     VALUES (@id, @merchantId, @type, @availableDelta, @pendingDelta, @title, @detail, @refType, @refId,
-      @idempotencyKey, @reason, @createdBy, @createdAt)`,
-  ).run(entry);
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    entry.id,
+    entry.merchantId,
+    entry.type,
+    entry.availableDelta,
+    entry.pendingDelta,
+    entry.title,
+    entry.detail,
+    entry.refType,
+    entry.refId,
+    entry.idempotencyKey,
+    entry.reason,
+    entry.createdBy,
+    entry.createdAt,
+  );
 
-  db.prepare(
+  await db.run(
     `UPDATE point_accounts
        SET available = available + ?, pending = pending + ?, lifetime_earned = lifetime_earned + ?,
            redeemed = redeemed + ?, updated_at = ?
      WHERE merchant_id = ?`,
-  ).run(input.availableDelta, input.pendingDelta, lifetimeDelta, redeemedDelta, nowIso(), input.merchantId);
+    input.availableDelta,
+    input.pendingDelta,
+    lifetimeDelta,
+    redeemedDelta,
+    nowIso(),
+    input.merchantId,
+  );
 
   return { entry, duplicate: false };
 }
 
-export function ensureAccount(db: DB, merchantId: string) {
-  db.prepare(
-    "INSERT OR IGNORE INTO point_accounts (merchant_id, available, pending, lifetime_earned, redeemed, updated_at) VALUES (?, 0, 0, 0, 0, ?)",
-  ).run(merchantId, nowIso());
+export async function ensureAccount(db: DB, merchantId: string) {
+  await db.run(
+    "INSERT INTO point_accounts (merchant_id, available, pending, lifetime_earned, redeemed, updated_at) VALUES (?, 0, 0, 0, 0, ?) ON CONFLICT DO NOTHING",
+    merchantId,
+    nowIso(),
+  );
 }
 
-export function getAccount(db: DB, merchantId: string): PointAccount {
-  const row = db
-    .prepare("SELECT merchant_id, available, pending, lifetime_earned, redeemed FROM point_accounts WHERE merchant_id = ?")
-    .get(merchantId) as
-    | { merchant_id: string; available: number; pending: number; lifetime_earned: number; redeemed: number }
-    | undefined;
+export async function getAccount(db: DB, merchantId: string): Promise<PointAccount> {
+  const row = await db.get<{ merchant_id: string; available: number; pending: number; lifetime_earned: number; redeemed: number }>(
+    "SELECT merchant_id, available, pending, lifetime_earned, redeemed FROM point_accounts WHERE merchant_id = ?",
+    merchantId,
+  );
   if (!row) throw new DomainError("not_found", "Points account not found.");
   return {
     merchantId: row.merchant_id,
@@ -193,18 +209,17 @@ export function getAccount(db: DB, merchantId: string): PointAccount {
 }
 
 /** Recomputes balances from the ledger. Used by tests and the admin reconciliation check. */
-export function reconcileAccount(db: DB, merchantId: string) {
-  const sums = db
-    .prepare(
-      `SELECT
+export async function reconcileAccount(db: DB, merchantId: string) {
+  const sums = (await db.get<{ available: number; pending: number; lifetime: number; redeemed: number }>(
+    `SELECT
          COALESCE(SUM(available_delta), 0) AS available,
          COALESCE(SUM(pending_delta), 0) AS pending,
          COALESCE(SUM(CASE WHEN type IN ('release','bonus','adjustment') THEN available_delta ELSE 0 END), 0) AS lifetime,
          COALESCE(SUM(CASE WHEN type IN ('redeem','refund') THEN -available_delta ELSE 0 END), 0) AS redeemed
        FROM ledger_entries WHERE merchant_id = ?`,
-    )
-    .get(merchantId) as { available: number; pending: number; lifetime: number; redeemed: number };
-  const account = getAccount(db, merchantId);
+    merchantId,
+  ))!;
+  const account = await getAccount(db, merchantId);
   const ledger = {
     available: sums.available,
     pending: sums.pending,
@@ -219,9 +234,10 @@ export function reconcileAccount(db: DB, merchantId: string) {
   return { account, ledger, matches };
 }
 
-export function listLedger(db: DB, merchantId: string): LedgerEntry[] {
-  const rows = db
-    .prepare("SELECT * FROM ledger_entries WHERE merchant_id = ? ORDER BY created_at DESC, rowid DESC")
-    .all(merchantId) as LedgerRow[];
+export async function listLedger(db: DB, merchantId: string): Promise<LedgerEntry[]> {
+  const rows = await db.all<LedgerRow>(
+    "SELECT * FROM ledger_entries WHERE merchant_id = ? ORDER BY created_at DESC, rowid DESC",
+    merchantId,
+  );
   return rows.map(mapLedgerRow);
 }

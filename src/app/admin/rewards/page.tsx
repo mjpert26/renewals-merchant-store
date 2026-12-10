@@ -13,7 +13,7 @@ export const metadata = { title: "Reward catalog" };
 
 export default async function AdminRewardsPage() {
   await requireAdminPage();
-  const rewards = listRewards(getDb(), { includeInactive: true });
+  const rewards = await listRewards(await getDb(), { includeInactive: true });
   return (
     <>
       <PageHeader

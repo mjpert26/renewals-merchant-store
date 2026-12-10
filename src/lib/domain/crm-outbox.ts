@@ -61,78 +61,95 @@ function map(row: Row): CrmOutboxItem {
   };
 }
 
-export function enqueueCrmTask(
+export async function enqueueCrmTask(
   db: DB,
   input: { kind: CrmOutboxKind; merchantId: string; subject: string; body: string; idempotencyKey: string },
-): { item: CrmOutboxItem; duplicate: boolean } {
-  const existing = db.prepare("SELECT id FROM crm_outbox WHERE idempotency_key = ?").get(input.idempotencyKey) as
-    | { id: string }
-    | undefined;
-  if (existing) return { item: getOutboxItem(db, existing.id)!, duplicate: true };
+): Promise<{ item: CrmOutboxItem; duplicate: boolean }> {
+  const existing = await db.get<{ id: string }>("SELECT id FROM crm_outbox WHERE idempotency_key = ?", input.idempotencyKey);
+  if (existing) return { item: (await getOutboxItem(db, existing.id))!, duplicate: true };
   const id = newId("crm");
   const now = nowIso();
-  db.prepare(
+  await db.run(
     `INSERT INTO crm_outbox (id, kind, merchant_id, subject, body, status, attempts, idempotency_key, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?)`,
-  ).run(id, input.kind, input.merchantId, input.subject.slice(0, 255), input.body.slice(0, 32000), input.idempotencyKey, now, now);
-  return { item: getOutboxItem(db, id)!, duplicate: false };
+    id,
+    input.kind,
+    input.merchantId,
+    input.subject.slice(0, 255),
+    input.body.slice(0, 32000),
+    input.idempotencyKey,
+    now,
+    now,
+  );
+  return { item: (await getOutboxItem(db, id))!, duplicate: false };
 }
 
-export function getOutboxItem(db: DB, id: string): CrmOutboxItem | null {
-  const row = db
-    .prepare(
-      `SELECT o.*, m.business_name FROM crm_outbox o JOIN merchants m ON m.id = o.merchant_id WHERE o.id = ?`,
-    )
-    .get(id) as Row | undefined;
+export async function getOutboxItem(db: DB, id: string): Promise<CrmOutboxItem | null> {
+  const row = await db.get<Row>(
+    `SELECT o.*, m.business_name FROM crm_outbox o JOIN merchants m ON m.id = o.merchant_id WHERE o.id = ?`,
+    id,
+  );
   return row ? map(row) : null;
 }
 
-export function listOutbox(db: DB, opts: { status?: CrmOutboxStatus; limit?: number } = {}): CrmOutboxItem[] {
-  const rows = db
-    .prepare(
-      `SELECT o.*, m.business_name FROM crm_outbox o JOIN merchants m ON m.id = o.merchant_id
-       WHERE (? IS NULL OR o.status = ?) ORDER BY o.created_at DESC LIMIT ?`,
-    )
-    .all(opts.status ?? null, opts.status ?? null, opts.limit ?? 50) as Row[];
+export async function listOutbox(
+  db: DB,
+  opts: { status?: CrmOutboxStatus; limit?: number } = {},
+): Promise<CrmOutboxItem[]> {
+  const rows = await db.all<Row>(
+    `SELECT o.*, m.business_name FROM crm_outbox o JOIN merchants m ON m.id = o.merchant_id
+     WHERE (CAST(? AS TEXT) IS NULL OR o.status = ?) ORDER BY o.created_at DESC LIMIT ?`,
+    opts.status ?? null,
+    opts.status ?? null,
+    opts.limit ?? 50,
+  );
   return rows.map(map);
 }
 
-export function pendingOutbox(db: DB, limit = 50): CrmOutboxItem[] {
-  const rows = db
-    .prepare(
-      `SELECT o.*, m.business_name FROM crm_outbox o JOIN merchants m ON m.id = o.merchant_id
-       WHERE o.status = 'queued' AND o.attempts < ? ORDER BY o.created_at ASC LIMIT ?`,
-    )
-    .all(MAX_DELIVERY_ATTEMPTS, limit) as Row[];
+export async function pendingOutbox(db: DB, limit = 50): Promise<CrmOutboxItem[]> {
+  const rows = await db.all<Row>(
+    `SELECT o.*, m.business_name FROM crm_outbox o JOIN merchants m ON m.id = o.merchant_id
+     WHERE o.status = 'queued' AND o.attempts < ? ORDER BY o.created_at ASC LIMIT ?`,
+    MAX_DELIVERY_ATTEMPTS,
+    limit,
+  );
   return rows.map(map);
 }
 
-export function markOutboxSent(db: DB, id: string, externalId: string) {
-  db.prepare(
+export async function markOutboxSent(db: DB, id: string, externalId: string) {
+  await db.run(
     "UPDATE crm_outbox SET status = 'sent', external_id = ?, attempts = attempts + 1, last_error = NULL, updated_at = ? WHERE id = ?",
-  ).run(externalId, nowIso(), id);
+    externalId,
+    nowIso(),
+    id,
+  );
 }
 
-export function markOutboxError(db: DB, id: string, error: string) {
-  db.prepare(
+export async function markOutboxError(db: DB, id: string, error: string) {
+  await db.run(
     `UPDATE crm_outbox SET attempts = attempts + 1, last_error = ?,
        status = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END, updated_at = ? WHERE id = ?`,
-  ).run(error.slice(0, 500), MAX_DELIVERY_ATTEMPTS, nowIso(), id);
+    error.slice(0, 500),
+    MAX_DELIVERY_ATTEMPTS,
+    nowIso(),
+    id,
+  );
 }
 
 /** Puts a failed message back in the queue (staff action). */
-export function retryOutboxItem(db: DB, id: string) {
-  const result = db
-    .prepare("UPDATE crm_outbox SET status = 'queued', attempts = 0, updated_at = ? WHERE id = ? AND status = 'failed'")
-    .run(nowIso(), id);
+export async function retryOutboxItem(db: DB, id: string) {
+  const result = await db.run(
+    "UPDATE crm_outbox SET status = 'queued', attempts = 0, updated_at = ? WHERE id = ? AND status = 'failed'",
+    nowIso(),
+    id,
+  );
   if (result.changes === 0) throw new DomainError("invalid_transition", "Only failed messages can be retried.");
 }
 
-export function outboxCounts(db: DB): Record<CrmOutboxStatus, number> {
-  const rows = db.prepare("SELECT status, COUNT(*) AS n FROM crm_outbox GROUP BY status").all() as {
-    status: CrmOutboxStatus;
-    n: number;
-  }[];
+export async function outboxCounts(db: DB): Promise<Record<CrmOutboxStatus, number>> {
+  const rows = await db.all<{ status: CrmOutboxStatus; n: number }>(
+    "SELECT status, COUNT(*) AS n FROM crm_outbox GROUP BY status",
+  );
   const counts: Record<CrmOutboxStatus, number> = { queued: 0, sent: 0, failed: 0 };
   for (const row of rows) counts[row.status] = row.n;
   return counts;
@@ -144,8 +161,8 @@ function appUrl(path: string): string {
 }
 
 /** Queues the rep Task for a new reward claim. Safe to call more than once per claim. */
-export function enqueueClaimTask(db: DB, redemption: Redemption) {
-  const summary = getMerchantSummary(db, redemption.merchantId);
+export async function enqueueClaimTask(db: DB, redemption: Redemption) {
+  const summary = await getMerchantSummary(db, redemption.merchantId);
   return enqueueCrmTask(db, {
     kind: "reward_claim",
     merchantId: redemption.merchantId,
@@ -167,8 +184,8 @@ export function enqueueClaimTask(db: DB, redemption: Redemption) {
  * Queues a "check my balance" Task for the rep. Limited to one per merchant
  * per day so repeated clicks do not flood the rep.
  */
-export function enqueueBalanceReviewTask(db: DB, merchantId: string, now = new Date()) {
-  const summary = getMerchantSummary(db, merchantId);
+export async function enqueueBalanceReviewTask(db: DB, merchantId: string, now = new Date()) {
+  const summary = await getMerchantSummary(db, merchantId);
   const day = now.toISOString().slice(0, 10);
   return enqueueCrmTask(db, {
     kind: "balance_review",

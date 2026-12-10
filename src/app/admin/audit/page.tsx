@@ -23,9 +23,9 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   await requireAdminPage();
   const sp = await searchParams;
   const type = TYPES.some((t) => t.id === sp.type) ? sp.type : "";
-  const names = merchantNames();
+  const names = await merchantNames();
   const merchant = sp.merchant && names[sp.merchant] ? sp.merchant : undefined;
-  const entries = listAudit(getDb(), { entityType: type || undefined, merchantId: merchant, limit: 300 });
+  const entries = await listAudit(await getDb(), { entityType: type || undefined, merchantId: merchant, limit: 300 });
 
   return (
     <>

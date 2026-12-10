@@ -24,9 +24,9 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
   await requireAdminPage();
   const sp = await searchParams;
   const tab = TABS.some((t) => t.id === sp.tab) ? sp.tab! : "open";
-  const db = getDb();
-  const all = listRedemptions(db);
-  const names = merchantNames();
+  const db = await getDb();
+  const all = await listRedemptions(db);
+  const names = await merchantNames();
   const filtered = all
     .filter((c) =>
       tab === "open"

@@ -65,58 +65,65 @@ function map(row: Row): SyncIssue {
 }
 
 /** Opens an issue unless one already exists for (kind, externalId). Returns true when newly opened. */
-export function openSyncIssue(
+export async function openSyncIssue(
   db: DB,
   input: { kind: SyncIssueKind; externalId: string; merchantId?: string | null; summary: string; funding?: FundingEventInput },
-): boolean {
-  const result = db
-    .prepare(
-      `INSERT INTO sync_issues (id, kind, external_id, merchant_id, summary, payload, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'open', ?) ON CONFLICT(kind, external_id) DO NOTHING`,
-    )
-    .run(
-      newId("iss"),
-      input.kind,
-      input.externalId,
-      input.merchantId ?? null,
-      input.summary,
-      input.funding ? JSON.stringify(input.funding) : null,
-      nowIso(),
-    );
+): Promise<boolean> {
+  const result = await db.run(
+    `INSERT INTO sync_issues (id, kind, external_id, merchant_id, summary, payload, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'open', ?) ON CONFLICT(kind, external_id) DO NOTHING`,
+    newId("iss"),
+    input.kind,
+    input.externalId,
+    input.merchantId ?? null,
+    input.summary,
+    input.funding ? JSON.stringify(input.funding) : null,
+    nowIso(),
+  );
   return result.changes > 0;
 }
 
-export function hasSyncIssue(db: DB, kind: SyncIssueKind, externalId: string): { status: "open" | "resolved" } | null {
+export async function hasSyncIssue(
+  db: DB,
+  kind: SyncIssueKind,
+  externalId: string,
+): Promise<{ status: "open" | "resolved" } | null> {
   return (
-    (db.prepare("SELECT status FROM sync_issues WHERE kind = ? AND external_id = ?").get(kind, externalId) as
-      | { status: "open" | "resolved" }
-      | undefined) ?? null
+    (await db.get<{ status: "open" | "resolved" }>(
+      "SELECT status FROM sync_issues WHERE kind = ? AND external_id = ?",
+      kind,
+      externalId,
+    )) ?? null
   );
 }
 
-export function listSyncIssues(db: DB, opts: { status?: "open" | "resolved"; limit?: number } = {}): SyncIssue[] {
-  const rows = db
-    .prepare(
-      `SELECT i.*, m.business_name FROM sync_issues i LEFT JOIN merchants m ON m.id = i.merchant_id
-       WHERE (? IS NULL OR i.status = ?) ORDER BY i.created_at DESC LIMIT ?`,
-    )
-    .all(opts.status ?? null, opts.status ?? null, opts.limit ?? 100) as Row[];
+export async function listSyncIssues(
+  db: DB,
+  opts: { status?: "open" | "resolved"; limit?: number } = {},
+): Promise<SyncIssue[]> {
+  const rows = await db.all<Row>(
+    `SELECT i.*, m.business_name FROM sync_issues i LEFT JOIN merchants m ON m.id = i.merchant_id
+     WHERE (CAST(? AS TEXT) IS NULL OR i.status = ?) ORDER BY i.created_at DESC LIMIT ?`,
+    opts.status ?? null,
+    opts.status ?? null,
+    opts.limit ?? 100,
+  );
   return rows.map(map);
 }
 
-export function countOpenSyncIssues(db: DB): number {
-  return (db.prepare("SELECT COUNT(*) AS n FROM sync_issues WHERE status = 'open'").get() as { n: number }).n;
+export async function countOpenSyncIssues(db: DB): Promise<number> {
+  return (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM sync_issues WHERE status = 'open'"))!.n;
 }
 
 /**
  * Resolves an issue. With award = true (possible duplicates only), the held
  * funding is recorded and earns points as normal.
  */
-export function resolveSyncIssue(db: DB, id: string, actor: Actor, opts: { award: boolean; note: string }) {
+export async function resolveSyncIssue(db: DB, id: string, actor: Actor, opts: { award: boolean; note: string }) {
   const note = opts.note.trim();
   if (!note) throw new DomainError("reason_required", "Add a note explaining the decision.");
-  return inWriteTransaction(db, () => {
-    const row = db.prepare("SELECT * FROM sync_issues WHERE id = ?").get(id) as Row | undefined;
+  return inWriteTransaction(db, async () => {
+    const row = await db.get<Row>("SELECT * FROM sync_issues WHERE id = ?", id);
     if (!row) throw new DomainError("not_found", "Sync issue not found.");
     if (row.status !== "open") throw new DomainError("invalid_transition", "This issue is already resolved.");
     let resolution = `Dismissed: ${note}`;
@@ -125,13 +132,17 @@ export function resolveSyncIssue(db: DB, id: string, actor: Actor, opts: { award
         throw new DomainError("invalid_input", "Only held fundings can be awarded.");
       }
       const funding = JSON.parse(row.payload) as FundingEventInput;
-      const { event } = recordFundingEvent(db, funding, { actor });
+      const { event } = await recordFundingEvent(db, funding, { actor });
       resolution = `Awarded ${event.points.toLocaleString("en-US")} pending points: ${note}`;
     }
-    db.prepare(
+    await db.run(
       "UPDATE sync_issues SET status = 'resolved', resolution = ?, resolved_by = ?, resolved_at = ? WHERE id = ?",
-    ).run(resolution, actor.name, nowIso(), id);
-    writeAudit(db, {
+      resolution,
+      actor.name,
+      nowIso(),
+      id,
+    );
+    await writeAudit(db, {
       actor,
       action: opts.award ? "sync_issue.award" : "sync_issue.dismiss",
       entityType: "sync_issue",

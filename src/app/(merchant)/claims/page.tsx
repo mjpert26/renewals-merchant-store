@@ -13,8 +13,8 @@ export const metadata = { title: "Claim history" };
 
 export default async function ClaimsPage() {
   const user = await requireMerchantPage();
-  const { db, account } = loadMerchantContext(user.merchantId);
-  const claims = listRedemptions(db, { merchantId: user.merchantId });
+  const { db, account } = await loadMerchantContext(user.merchantId);
+  const claims = await listRedemptions(db, { merchantId: user.merchantId });
   const open = claims.filter((c) => ["requested", "processing", "shipped"].includes(c.status));
   const done = claims.filter((c) => !open.includes(c));
 

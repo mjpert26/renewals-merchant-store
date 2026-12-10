@@ -65,10 +65,8 @@ function formatUsd(cents: number) {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }
 
-export function resolveMerchantRef(db: DB, ref: string): string | null {
-  const row = db.prepare("SELECT id FROM merchants WHERE id = ? OR external_ref = ?").get(ref, ref) as
-    | { id: string }
-    | undefined;
+export async function resolveMerchantRef(db: DB, ref: string): Promise<string | null> {
+  const row = await db.get<{ id: string }>("SELECT id FROM merchants WHERE id = ? OR external_ref = ?", ref, ref);
   return row?.id ?? null;
 }
 
@@ -77,37 +75,38 @@ export function resolveMerchantRef(db: DB, ref: string): string | null {
  * (source, externalId): replays of the same event return the original record
  * and never post a second ledger entry.
  */
-export function recordFundingEvent(
+export async function recordFundingEvent(
   db: DB,
   rawInput: unknown,
   opts: { actor?: Actor | null; payload?: unknown; recordedAt?: string } = {},
-): { event: FundingEvent; duplicate: boolean } {
+): Promise<{ event: FundingEvent; duplicate: boolean }> {
   const parsed = fundingEventInputSchema.safeParse(rawInput);
   if (!parsed.success) throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Invalid funding event.");
   const input = parsed.data;
 
-  return inWriteTransaction(db, () => {
-    const existing = db
-      .prepare("SELECT * FROM funding_events WHERE source = ? AND external_id = ?")
-      .get(input.source, input.externalId) as FundingRow | undefined;
+  return inWriteTransaction(db, async () => {
+    const existing = await db.get<FundingRow>(
+      "SELECT * FROM funding_events WHERE source = ? AND external_id = ?",
+      input.source,
+      input.externalId,
+    );
     if (existing) return { event: mapFunding(existing), duplicate: true };
 
-    const merchantId = resolveMerchantRef(db, input.merchantRef);
+    const merchantId = await resolveMerchantRef(db, input.merchantRef);
     if (!merchantId) throw new DomainError("not_found", `No merchant matches reference “${input.merchantRef}”.`);
-    ensureAccount(db, merchantId);
+    await ensureAccount(db, merchantId);
 
-    const settings = getSettings(db);
+    const settings = await getSettings(db);
     if (settings.earning.basis === "commission" && input.commissionCents == null) {
       throw new DomainError("invalid_input", "Points are earned on commission, so this funding event needs a commission amount.");
     }
     const points = pointsForFunding(input, input.dealType, settings);
     const id = newId("fe");
     const createdAt = opts.recordedAt ?? nowIso();
-    db.prepare(
+    await db.run(
       `INSERT INTO funding_events (id, merchant_id, source, external_id, deal_type, funded_amount_cents, commission_cents, funded_at,
         points, status, released_at, simulated, payload, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?)`,
-    ).run(
       id,
       merchantId,
       input.source,
@@ -122,7 +121,7 @@ export function recordFundingEvent(
       createdAt,
     );
     if (points > 0) {
-      postEntry(db, {
+      await postEntry(db, {
         merchantId,
         type: "earn_pending",
         availableDelta: 0,
@@ -136,7 +135,7 @@ export function recordFundingEvent(
         createdAt: input.fundedAt,
       });
     }
-    writeAudit(db, {
+    await writeAudit(db, {
       actor: opts.actor ?? null,
       action: "funding.record",
       entityType: "funding_event",
@@ -146,22 +145,22 @@ export function recordFundingEvent(
       after: input,
       createdAt: opts.recordedAt,
     });
-    const event = mapFunding(db.prepare("SELECT * FROM funding_events WHERE id = ?").get(id) as FundingRow);
+    const event = mapFunding((await db.get<FundingRow>("SELECT * FROM funding_events WHERE id = ?", id))!);
     return { event, duplicate: false };
   });
 }
 
 /** Releases a funding event's pending points once payment conditions are met. */
-export function releaseFundingEvent(db: DB, fundingEventId: string, actor: Actor | null, at?: string) {
-  return inWriteTransaction(db, () => {
-    const row = db.prepare("SELECT * FROM funding_events WHERE id = ?").get(fundingEventId) as FundingRow | undefined;
+export async function releaseFundingEvent(db: DB, fundingEventId: string, actor: Actor | null, at?: string) {
+  return inWriteTransaction(db, async () => {
+    const row = await db.get<FundingRow>("SELECT * FROM funding_events WHERE id = ?", fundingEventId);
     if (!row) throw new DomainError("not_found", "Funding event not found.");
     if (row.status !== "pending") {
       throw new DomainError("invalid_transition", `This funding is already ${row.status}.`);
     }
     const releasedAt = at ?? nowIso();
     if (row.points > 0) {
-      postEntry(db, {
+      await postEntry(db, {
         merchantId: row.merchant_id,
         type: "release",
         availableDelta: row.points,
@@ -175,9 +174,9 @@ export function releaseFundingEvent(db: DB, fundingEventId: string, actor: Actor
         createdAt: releasedAt,
       });
     }
-    db.prepare("UPDATE funding_events SET status = 'released', released_at = ? WHERE id = ?").run(releasedAt, row.id);
-    checkFundingMilestones(db, row.merchant_id, getSettings(db), releasedAt);
-    writeAudit(db, {
+    await db.run("UPDATE funding_events SET status = 'released', released_at = ? WHERE id = ?", releasedAt, row.id);
+    await checkFundingMilestones(db, row.merchant_id, await getSettings(db), releasedAt);
+    await writeAudit(db, {
       actor,
       action: "funding.release",
       entityType: "funding_event",
@@ -186,19 +185,19 @@ export function releaseFundingEvent(db: DB, fundingEventId: string, actor: Actor
       summary: `Released ${row.points.toLocaleString()} pending points`,
       createdAt: releasedAt,
     });
-    return mapFunding(db.prepare("SELECT * FROM funding_events WHERE id = ?").get(row.id) as FundingRow);
+    return mapFunding((await db.get<FundingRow>("SELECT * FROM funding_events WHERE id = ?", row.id))!);
   });
 }
 
 /** Removes pending points for a funding that did not meet release conditions. */
-export function reverseFundingEvent(db: DB, fundingEventId: string, actor: Actor, reason: string) {
+export async function reverseFundingEvent(db: DB, fundingEventId: string, actor: Actor, reason: string) {
   if (!reason.trim()) throw new DomainError("reason_required", "A reason is required to reverse pending points.");
-  return inWriteTransaction(db, () => {
-    const row = db.prepare("SELECT * FROM funding_events WHERE id = ?").get(fundingEventId) as FundingRow | undefined;
+  return inWriteTransaction(db, async () => {
+    const row = await db.get<FundingRow>("SELECT * FROM funding_events WHERE id = ?", fundingEventId);
     if (!row) throw new DomainError("not_found", "Funding event not found.");
     if (row.status !== "pending") throw new DomainError("invalid_transition", "Only pending points can be reversed.");
     if (row.points > 0) {
-      postEntry(db, {
+      await postEntry(db, {
         merchantId: row.merchant_id,
         type: "pending_reversal",
         availableDelta: 0,
@@ -212,8 +211,8 @@ export function reverseFundingEvent(db: DB, fundingEventId: string, actor: Actor
         createdBy: actor.id,
       });
     }
-    db.prepare("UPDATE funding_events SET status = 'reversed' WHERE id = ?").run(row.id);
-    writeAudit(db, {
+    await db.run("UPDATE funding_events SET status = 'reversed' WHERE id = ?", row.id);
+    await writeAudit(db, {
       actor,
       action: "funding.reverse",
       entityType: "funding_event",
@@ -225,8 +224,7 @@ export function reverseFundingEvent(db: DB, fundingEventId: string, actor: Actor
   });
 }
 
-export function listFundingEvents(db: DB, merchantId: string): FundingEvent[] {
-  return (
-    db.prepare("SELECT * FROM funding_events WHERE merchant_id = ? ORDER BY funded_at DESC").all(merchantId) as FundingRow[]
-  ).map(mapFunding);
+export async function listFundingEvents(db: DB, merchantId: string): Promise<FundingEvent[]> {
+  const rows = await db.all<FundingRow>("SELECT * FROM funding_events WHERE merchant_id = ? ORDER BY funded_at DESC", merchantId);
+  return rows.map(mapFunding);
 }

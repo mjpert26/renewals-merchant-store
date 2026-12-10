@@ -4,20 +4,20 @@ import { DEFAULT_SETTINGS, programSettingsSchema, type ProgramSettings } from ".
 import { writeAudit, type Actor } from "./audit";
 import { DomainError } from "./errors";
 
-export function getSettings(db: DB): ProgramSettings {
-  const row = db.prepare("SELECT value FROM program_settings WHERE id = 1").get() as { value: string } | undefined;
+export async function getSettings(db: DB): Promise<ProgramSettings> {
+  const row = await db.get<{ value: string }>("SELECT value FROM program_settings WHERE id = 1");
   if (!row) return DEFAULT_SETTINGS;
   const parsed = programSettingsSchema.safeParse(JSON.parse(row.value));
   return parsed.success ? parsed.data : DEFAULT_SETTINGS;
 }
 
-export function getSettingsMeta(db: DB) {
-  return db.prepare("SELECT updated_at AS updatedAt, updated_by AS updatedBy FROM program_settings WHERE id = 1").get() as
-    | { updatedAt: string; updatedBy: string | null }
-    | undefined;
+export async function getSettingsMeta(db: DB) {
+  return db.get<{ updatedAt: string; updatedBy: string | null }>(
+    "SELECT updated_at AS updatedAt, updated_by AS updatedBy FROM program_settings WHERE id = 1",
+  );
 }
 
-export function saveSettings(db: DB, next: unknown, actor: Actor, reason: string) {
+export async function saveSettings(db: DB, next: unknown, actor: Actor, reason: string) {
   const parsed = programSettingsSchema.safeParse(next);
   if (!parsed.success) {
     throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Settings are not valid.");
@@ -29,13 +29,16 @@ export function saveSettings(db: DB, next: unknown, actor: Actor, reason: string
   }
   if (!reason.trim()) throw new DomainError("reason_required", "Describe why the settings are changing.");
 
-  return inWriteTransaction(db, () => {
-    const before = getSettings(db);
-    db.prepare(
+  return inWriteTransaction(db, async () => {
+    const before = await getSettings(db);
+    await db.run(
       `INSERT INTO program_settings (id, value, updated_at, updated_by) VALUES (1, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-    ).run(JSON.stringify(parsed.data), nowIso(), actor.name);
-    writeAudit(db, {
+      JSON.stringify(parsed.data),
+      nowIso(),
+      actor.name,
+    );
+    await writeAudit(db, {
       actor,
       action: "settings.update",
       entityType: "program_settings",

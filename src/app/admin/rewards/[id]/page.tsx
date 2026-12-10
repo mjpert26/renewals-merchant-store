@@ -14,10 +14,10 @@ export const metadata = { title: "Edit reward" };
 export default async function EditRewardPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
   const { id } = await params;
-  const db = getDb();
-  const reward = id === "new" ? null : getReward(db, id, { includeInactive: true });
+  const db = await getDb();
+  const reward = id === "new" ? null : await getReward(db, id, { includeInactive: true });
   if (id !== "new" && !reward) notFound();
-  const history = reward ? listAudit(db, { entityType: "reward" }).filter((a) => a.entityId === reward.id).slice(0, 6) : [];
+  const history = reward ? (await listAudit(db, { entityType: "reward" })).filter((a) => a.entityId === reward.id).slice(0, 6) : [];
 
   return (
     <>

@@ -13,7 +13,7 @@ export const metadata = { title: "Merchants" };
 export default async function MerchantsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await requireAdminPage();
   const { q = "" } = await searchParams;
-  const results = searchMerchants(getDb(), q.slice(0, 80));
+  const results = await searchMerchants(await getDb(), q.slice(0, 80));
 
   return (
     <>

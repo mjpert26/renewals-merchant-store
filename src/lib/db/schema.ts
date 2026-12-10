@@ -1,4 +1,5 @@
-// SQLite schema for the demo persistence layer.
+// Database schema. Written for SQLite; postgresSchemaSql() derives the
+// Postgres (Supabase) version from it.
 //
 // The ledger (ledger_entries) is the source of truth. point_accounts is a
 // projection that is updated in the same transaction as every ledger write and
@@ -276,3 +277,28 @@ export const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "merchants", column: "crm_pushed_at", ddl: "ALTER TABLE merchants ADD COLUMN crm_pushed_at TEXT" },
   { table: "funding_events", column: "commission_cents", ddl: "ALTER TABLE funding_events ADD COLUMN commission_cents INTEGER" },
 ];
+
+const TABLES = [...SCHEMA_SQL.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+
+/** Tables ordered by insertion order (rowid in SQLite, seq in Postgres). */
+const SEQUENCED_TABLES = ["redemption_events", "audit_log", "ledger_entries"];
+
+function toPostgresDdl(sql: string): string {
+  return sql.replace(/\bINTEGER\b/g, "BIGINT").replace(/ADD COLUMN (?!IF NOT EXISTS)/g, "ADD COLUMN IF NOT EXISTS ");
+}
+
+/**
+ * The Postgres version of the schema. Integers become BIGINT, the tables that
+ * are read in insertion order get a seq column, and row level security is
+ * enabled on every table with no policies, so the Supabase anon and
+ * authenticated roles (the public Data API) can read and write nothing. The
+ * app connects as the database owner, which bypasses RLS.
+ */
+export function postgresSchemaSql(): string {
+  return [
+    ...ADDED_COLUMNS.map((c) => `DO $$ BEGIN IF to_regclass('${c.table}') IS NOT NULL THEN ${toPostgresDdl(c.ddl)}; END IF; END $$;`),
+    toPostgresDdl(SCHEMA_SQL),
+    ...SEQUENCED_TABLES.map((t) => `ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS seq BIGSERIAL;`),
+    ...TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`),
+  ].join("\n");
+}

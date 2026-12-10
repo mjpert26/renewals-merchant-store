@@ -24,7 +24,7 @@ export default async function ClaimDetailPage({
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const user = await requireMerchantPage();
   // Scoped lookup: another merchant's claim is indistinguishable from a missing one.
-  const claim = getRedemption(getDb(), id, { merchantId: user.merchantId });
+  const claim = await getRedemption(await getDb(), id, { merchantId: user.merchantId });
   if (!claim) notFound();
   const justCreated = sp.new === "1";
   const d = claim.details;

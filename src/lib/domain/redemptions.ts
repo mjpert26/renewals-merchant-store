@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DB } from "@/lib/db";
+import type { DB, SqlValue } from "@/lib/db";
 import { inWriteTransaction, newId, nowIso } from "@/lib/db";
 import type {
   Redemption,
@@ -86,10 +86,15 @@ type RedemptionRow = {
   updated_at: string;
 };
 
-function mapRedemption(db: DB, row: RedemptionRow): Redemption {
-  const events = db
-    .prepare("SELECT * FROM redemption_events WHERE redemption_id = ? ORDER BY created_at, rowid")
-    .all(row.id) as { id: string; redemption_id: string; status: RedemptionStatus; note: string | null; actor: string | null; created_at: string }[];
+async function mapRedemption(db: DB, row: RedemptionRow): Promise<Redemption> {
+  const events = await db.all<{
+    id: string;
+    redemption_id: string;
+    status: RedemptionStatus;
+    note: string | null;
+    actor: string | null;
+    created_at: string;
+  }>("SELECT * FROM redemption_events WHERE redemption_id = ? ORDER BY created_at, rowid", row.id);
   return {
     id: row.id,
     reference: row.reference,
@@ -124,14 +129,14 @@ function mapRedemption(db: DB, row: RedemptionRow): Redemption {
   };
 }
 
-function makeReference(db: DB): string {
+async function makeReference(db: DB): Promise<string> {
   for (;;) {
     const ref = `BTR-${Math.floor(100000 + Math.random() * 900000)}`;
-    if (!db.prepare("SELECT 1 FROM redemptions WHERE reference = ?").get(ref)) return ref;
+    if (!(await db.get("SELECT 1 FROM redemptions WHERE reference = ?", ref))) return ref;
   }
 }
 
-export function addRedemptionEvent(
+export async function addRedemptionEvent(
   db: DB,
   redemptionId: string,
   status: RedemptionStatus,
@@ -139,9 +144,15 @@ export function addRedemptionEvent(
   actor: string | null,
   at = nowIso(),
 ) {
-  db.prepare(
+  await db.run(
     "INSERT INTO redemption_events (id, redemption_id, status, note, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run(newId("re"), redemptionId, status, note, actor, at);
+    newId("re"),
+    redemptionId,
+    status,
+    note,
+    actor,
+    at,
+  );
 }
 
 /**
@@ -154,26 +165,24 @@ export function addRedemptionEvent(
  * atomically. Re-submitting the same idempotency key returns the original
  * claim instead of charging twice.
  */
-export function redeemReward(
+export async function redeemReward(
   db: DB,
   merchantId: string,
   rawInput: unknown,
   actor: Actor,
-): { redemption: Redemption; duplicate: boolean } {
+): Promise<{ redemption: Redemption; duplicate: boolean }> {
   const parsed = redeemInputSchema.safeParse(rawInput);
   if (!parsed.success) throw new DomainError("invalid_input", parsed.error.issues[0]?.message ?? "Check the form and try again.");
   const input = parsed.data;
 
-  return inWriteTransaction(db, () => {
-    const prior = db.prepare("SELECT * FROM redemptions WHERE idempotency_key = ?").get(input.idempotencyKey) as
-      | RedemptionRow
-      | undefined;
+  return inWriteTransaction(db, async () => {
+    const prior = await db.get<RedemptionRow>("SELECT * FROM redemptions WHERE idempotency_key = ?", input.idempotencyKey);
     if (prior) {
       if (prior.merchant_id !== merchantId) throw new DomainError("idempotency_conflict", "This request was already used.");
-      return { redemption: mapRedemption(db, prior), duplicate: true };
+      return { redemption: await mapRedemption(db, prior), duplicate: true };
     }
 
-    const reward = getReward(db, input.rewardId);
+    const reward = await getReward(db, input.rewardId);
     if (!reward) throw new DomainError("reward_unavailable", "This reward is no longer available.");
     const variant = reward.variants.find((v) => v.id === input.variantId);
     if (!variant) throw new DomainError("reward_unavailable", "That option is no longer available. Please choose another.");
@@ -181,8 +190,8 @@ export function redeemReward(
       throw new DomainError("invalid_input", "The price of this reward changed. Review the new price and try again.");
     }
 
-    const settings = getSettings(db);
-    const account = getAccount(db, merchantId);
+    const settings = await getSettings(db);
+    const account = await getAccount(db, merchantId);
     const tier = tierFor(account.lifetimeEarned, settings).current.id;
     const availability = availabilityFor(reward, { tier, available: account.available }, variant);
     switch (availability.state) {
@@ -204,11 +213,11 @@ export function redeemReward(
     const monthStart = new Date();
     monthStart.setUTCDate(1);
     monthStart.setUTCHours(0, 0, 0, 0);
-    const { n } = db
-      .prepare(
-        "SELECT COUNT(*) AS n FROM redemptions WHERE merchant_id = ? AND created_at >= ? AND status NOT IN ('canceled','failed')",
-      )
-      .get(merchantId, monthStart.toISOString()) as { n: number };
+    const { n } = (await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM redemptions WHERE merchant_id = ? AND created_at >= ? AND status NOT IN ('canceled','failed')",
+      merchantId,
+      monthStart.toISOString(),
+    ))!;
     if (n >= settings.limits.maxRedemptionsPerMonth) {
       throw new DomainError(
         "limit_reached",
@@ -237,16 +246,16 @@ export function redeemReward(
     if (input.details.note) details.note = input.details.note;
 
     if (reward.inventory !== null) {
-      const res = db.prepare("UPDATE rewards SET inventory = inventory - 1 WHERE id = ? AND inventory > 0").run(reward.id);
+      const res = await db.run("UPDATE rewards SET inventory = inventory - 1 WHERE id = ? AND inventory > 0", reward.id);
       if (res.changes === 0) throw new DomainError("out_of_stock", "This reward just sold out.");
     }
 
     const id = newId("rd");
-    const reference = makeReference(db);
+    const reference = await makeReference(db);
     const now = nowIso();
     const provider = providerFor(reward.deliveryMethod);
 
-    postEntry(db, {
+    await postEntry(db, {
       merchantId,
       type: "redeem",
       availableDelta: -variant.pointsCost,
@@ -259,14 +268,13 @@ export function redeemReward(
       createdBy: actor.id,
       createdAt: now,
     });
-    const balanceAfter = getAccount(db, merchantId).available;
+    const balanceAfter = (await getAccount(db, merchantId)).available;
 
-    db.prepare(
+    await db.run(
       `INSERT INTO redemptions (id, reference, merchant_id, reward_id, variant_id, reward_name, variant_label, reward_image, category,
         delivery_method, points_cost, balance_after, status, details, fulfillment_provider, fulfillment_note, tracking_info, simulated,
         idempotency_key, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, NULL, NULL, ?, ?, ?, ?)`,
-    ).run(
       id,
       reference,
       merchantId,
@@ -286,8 +294,8 @@ export function redeemReward(
       now,
       now,
     );
-    addRedemptionEvent(db, id, "requested", "Reward requested and points reserved.", actor.name, now);
-    writeAudit(db, {
+    await addRedemptionEvent(db, id, "requested", "Reward requested and points reserved.", actor.name, now);
+    await writeAudit(db, {
       actor,
       action: "redemption.create",
       entityType: "redemption",
@@ -295,26 +303,27 @@ export function redeemReward(
       merchantId,
       summary: `Redeemed ${reward.name} (${variant.label}) for ${variant.pointsCost.toLocaleString()} points`,
     });
-    const redemption = mapRedemption(db, db.prepare("SELECT * FROM redemptions WHERE id = ?").get(id) as RedemptionRow);
+    const redemption = await mapRedemption(db, (await db.get<RedemptionRow>("SELECT * FROM redemptions WHERE id = ?", id))!);
     // Rep notification is queued in the same transaction as the claim, so a
     // claim can never exist without its CRM task.
-    enqueueClaimTask(db, redemption);
+    await enqueueClaimTask(db, redemption);
     return { redemption, duplicate: false };
   });
 }
 
 /** Hands a new claim to its fulfillment provider. Runs after the points transaction commits. */
 export async function submitToFulfillment(db: DB, redemptionId: string) {
-  const row = db.prepare("SELECT * FROM redemptions WHERE id = ?").get(redemptionId) as RedemptionRow | undefined;
+  const row = await db.get<RedemptionRow>("SELECT * FROM redemptions WHERE id = ?", redemptionId);
   if (!row) return;
-  const redemption = mapRedemption(db, row);
+  const redemption = await mapRedemption(db, row);
   const provider = providerFor(redemption.deliveryMethod);
   try {
     const { note } = await provider.submit(redemption);
-    db.prepare("UPDATE redemptions SET fulfillment_note = ?, updated_at = ? WHERE id = ?").run(note, nowIso(), redemptionId);
+    await db.run("UPDATE redemptions SET fulfillment_note = ?, updated_at = ? WHERE id = ?", note, nowIso(), redemptionId);
   } catch (error) {
     console.error("Fulfillment submission failed", error);
-    db.prepare("UPDATE redemptions SET fulfillment_note = ?, updated_at = ? WHERE id = ?").run(
+    await db.run(
+      "UPDATE redemptions SET fulfillment_note = ?, updated_at = ? WHERE id = ?",
       "Automatic submission failed. Fulfill manually.",
       nowIso(),
       redemptionId,
@@ -323,15 +332,15 @@ export async function submitToFulfillment(db: DB, redemptionId: string) {
 }
 
 /** Staff-only status change. Canceled and failed claims refund points and restore inventory. */
-export function updateRedemptionStatus(
+export async function updateRedemptionStatus(
   db: DB,
   redemptionId: string,
   next: RedemptionStatus,
   actor: Actor,
   opts: { note?: string; trackingInfo?: string } = {},
-): Redemption {
-  return inWriteTransaction(db, () => {
-    const row = db.prepare("SELECT * FROM redemptions WHERE id = ?").get(redemptionId) as RedemptionRow | undefined;
+): Promise<Redemption> {
+  return inWriteTransaction(db, async () => {
+    const row = await db.get<RedemptionRow>("SELECT * FROM redemptions WHERE id = ?", redemptionId);
     if (!row) throw new DomainError("not_found", "Claim not found.");
     if (!TRANSITIONS[row.status].includes(next)) {
       throw new DomainError("invalid_transition", `A ${STATUS_LABELS[row.status].toLowerCase()} claim cannot move to ${STATUS_LABELS[next].toLowerCase()}.`);
@@ -342,7 +351,7 @@ export function updateRedemptionStatus(
     }
     const now = nowIso();
     if (refund) {
-      postEntry(db, {
+      await postEntry(db, {
         merchantId: row.merchant_id,
         type: "refund",
         availableDelta: row.points_cost,
@@ -356,17 +365,21 @@ export function updateRedemptionStatus(
         createdBy: actor.id,
         createdAt: now,
       });
-      db.prepare("UPDATE rewards SET inventory = inventory + 1 WHERE id = ? AND inventory IS NOT NULL").run(row.reward_id);
+      await db.run("UPDATE rewards SET inventory = inventory + 1 WHERE id = ? AND inventory IS NOT NULL", row.reward_id);
     }
-    db.prepare(
+    await db.run(
       "UPDATE redemptions SET status = ?, tracking_info = COALESCE(?, tracking_info), updated_at = ? WHERE id = ?",
-    ).run(next, opts.trackingInfo?.trim() || null, now, row.id);
+      next,
+      opts.trackingInfo?.trim() || null,
+      now,
+      row.id,
+    );
     const defaultNote: Partial<Record<RedemptionStatus, string>> = {
       processing: "Your reward is being prepared.",
       shipped: "Your reward has shipped.",
       fulfilled: "Your reward has been delivered.",
     };
-    addRedemptionEvent(
+    await addRedemptionEvent(
       db,
       row.id,
       next,
@@ -376,7 +389,7 @@ export function updateRedemptionStatus(
       actor.name,
       now,
     );
-    writeAudit(db, {
+    await writeAudit(db, {
       actor,
       action: `redemption.${next}`,
       entityType: "redemption",
@@ -387,13 +400,13 @@ export function updateRedemptionStatus(
       before: { status: row.status },
       after: { status: next, trackingInfo: opts.trackingInfo ?? null },
     });
-    return mapRedemption(db, db.prepare("SELECT * FROM redemptions WHERE id = ?").get(row.id) as RedemptionRow);
+    return mapRedemption(db, (await db.get<RedemptionRow>("SELECT * FROM redemptions WHERE id = ?", row.id))!);
   });
 }
 
-export function listRedemptions(db: DB, filter: { merchantId?: string; status?: RedemptionStatus | "open" } = {}) {
+export async function listRedemptions(db: DB, filter: { merchantId?: string; status?: RedemptionStatus | "open" } = {}) {
   const clauses: string[] = [];
-  const params: unknown[] = [];
+  const params: SqlValue[] = [];
   if (filter.merchantId) {
     clauses.push("merchant_id = ?");
     params.push(filter.merchantId);
@@ -404,13 +417,15 @@ export function listRedemptions(db: DB, filter: { merchantId?: string; status?: 
     params.push(filter.status);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = db.prepare(`SELECT * FROM redemptions ${where} ORDER BY created_at DESC`).all(...params) as RedemptionRow[];
-  return rows.map((r) => mapRedemption(db, r));
+  const rows = await db.all<RedemptionRow>(`SELECT * FROM redemptions ${where} ORDER BY created_at DESC`, ...params);
+  const redemptions: Redemption[] = [];
+  for (const r of rows) redemptions.push(await mapRedemption(db, r));
+  return redemptions;
 }
 
 /** Fetches a claim. When merchantId is given, claims owned by other merchants are reported as not found. */
-export function getRedemption(db: DB, id: string, scope: { merchantId?: string } = {}): Redemption | null {
-  const row = db.prepare("SELECT * FROM redemptions WHERE id = ? OR reference = ?").get(id, id) as RedemptionRow | undefined;
+export async function getRedemption(db: DB, id: string, scope: { merchantId?: string } = {}): Promise<Redemption | null> {
+  const row = await db.get<RedemptionRow>("SELECT * FROM redemptions WHERE id = ? OR reference = ?", id, id);
   if (!row) return null;
   if (scope.merchantId && row.merchant_id !== scope.merchantId) return null;
   return mapRedemption(db, row);

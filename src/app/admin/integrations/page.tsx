@@ -42,14 +42,14 @@ function Check({ ok, label, detail }: { ok: boolean; label: string; detail: stri
 
 export default async function IntegrationsPage() {
   await requireAdminPage();
-  const db = getDb();
+  const db = await getDb();
   const connected = Boolean(salesforceConfig());
   const opts = syncOptionsFromEnv();
-  const settings = getSettings(db);
-  const report = lastSyncReport(db);
-  const counts = outboxCounts(db);
-  const tasks = listOutbox(db, { limit: 25 });
-  const issues = listSyncIssues(db, { status: "open" });
+  const settings = await getSettings(db);
+  const report = await lastSyncReport(db);
+  const counts = await outboxCounts(db);
+  const tasks = await listOutbox(db, { limit: 25 });
+  const issues = await listSyncIssues(db, { status: "open" });
   const accountFields = Object.values(opts.accountFields ?? {}).filter(Boolean).length;
 
   return (

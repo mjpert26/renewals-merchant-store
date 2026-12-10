@@ -18,9 +18,9 @@ const TONES: Record<ReferralStatus, "brand" | "warn" | "success" | "neutral"> = 
 
 export default async function ReferralsPage() {
   const user = await requireMerchantPage();
-  const { db, merchant, settings } = loadMerchantContext(user.merchantId);
-  const referrals = listReferrals(db, merchant.id);
-  const used = referralsThisYear(db, merchant.id);
+  const { db, merchant, settings } = await loadMerchantContext(user.merchantId);
+  const referrals = await listReferrals(db, merchant.id);
+  const used = await referralsThisYear(db, merchant.id);
   const remaining = Math.max(0, settings.referrals.maxPerYear - used);
   const link = `https://bigthinkcapital.com/refer/${merchant.referralCode}`;
 

@@ -16,11 +16,11 @@ export const metadata = { title: "Dashboard" };
 
 export default async function AdminDashboard() {
   await requireAdminPage();
-  const db = getDb();
-  const m = programMetrics();
-  const names = merchantNames();
-  const queue = listRedemptions(db, { status: "open" }).slice(0, 6);
-  const audit = listAudit(db, { limit: 8 });
+  const db = await getDb();
+  const m = await programMetrics();
+  const names = await merchantNames();
+  const queue = (await listRedemptions(db, { status: "open" })).slice(0, 6);
+  const audit = await listAudit(db, { limit: 8 });
 
   return (
     <>

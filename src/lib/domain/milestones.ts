@@ -64,14 +64,15 @@ export interface MilestoneStatus extends MilestoneDefinition {
   bonusPoints: number;
 }
 
-export function milestoneStatuses(
+export async function milestoneStatuses(
   db: DB,
   merchant: { id: string; memberSince: string },
   settings: ProgramSettings,
-): MilestoneStatus[] {
-  const awarded = db
-    .prepare("SELECT code, awarded_at, points FROM milestones_awarded WHERE merchant_id = ?")
-    .all(merchant.id) as { code: MilestoneCode; awarded_at: string; points: number }[];
+): Promise<MilestoneStatus[]> {
+  const awarded = await db.all<{ code: MilestoneCode; awarded_at: string; points: number }>(
+    "SELECT code, awarded_at, points FROM milestones_awarded WHERE merchant_id = ?",
+    merchant.id,
+  );
   const since = new Date(merchant.memberSince);
   const plusYears = (n: number) => {
     const d = new Date(since);
@@ -92,21 +93,25 @@ export function milestoneStatuses(
 }
 
 /** Awards a milestone at most once per merchant. Must run inside a write transaction. */
-export function awardMilestone(
+export async function awardMilestone(
   db: DB,
   merchantId: string,
   code: MilestoneCode,
   settings: ProgramSettings,
   at: string = nowIso(),
-): boolean {
+): Promise<boolean> {
   const def = MILESTONES.find((m) => m.code === code)!;
-  const inserted = db
-    .prepare("INSERT OR IGNORE INTO milestones_awarded (merchant_id, code, awarded_at, points) VALUES (?, ?, ?, ?)")
-    .run(merchantId, code, at, def.bonus(settings));
+  const inserted = await db.run(
+    "INSERT INTO milestones_awarded (merchant_id, code, awarded_at, points) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+    merchantId,
+    code,
+    at,
+    def.bonus(settings),
+  );
   if (inserted.changes === 0) return false;
   const points = def.bonus(settings);
   if (points > 0) {
-    postEntry(db, {
+    await postEntry(db, {
       merchantId,
       type: "bonus",
       availableDelta: points,
@@ -123,17 +128,18 @@ export function awardMilestone(
 }
 
 /** Checks funding-count milestones after a funding is released. */
-export function checkFundingMilestones(db: DB, merchantId: string, settings: ProgramSettings, at?: string) {
-  const { n } = db
-    .prepare("SELECT COUNT(*) AS n FROM funding_events WHERE merchant_id = ? AND status = 'released'")
-    .get(merchantId) as { n: number };
-  if (n >= 1) awardMilestone(db, merchantId, "first_funding", settings, at);
-  if (n >= 3) awardMilestone(db, merchantId, "three_fundings", settings, at);
+export async function checkFundingMilestones(db: DB, merchantId: string, settings: ProgramSettings, at?: string) {
+  const { n } = (await db.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM funding_events WHERE merchant_id = ? AND status = 'released'",
+    merchantId,
+  ))!;
+  if (n >= 1) await awardMilestone(db, merchantId, "first_funding", settings, at);
+  if (n >= 3) await awardMilestone(db, merchantId, "three_fundings", settings, at);
 }
 
 /** Daily job: awards anniversaries that have come due. Safe to run repeatedly. */
-export function awardDueAnniversaries(db: DB, settings: ProgramSettings, now = new Date()) {
-  const merchants = db.prepare("SELECT id, member_since FROM merchants").all() as { id: string; member_since: string }[];
+export async function awardDueAnniversaries(db: DB, settings: ProgramSettings, now = new Date()) {
+  const merchants = await db.all<{ id: string; member_since: string }>("SELECT id, member_since FROM merchants");
   let awarded = 0;
   for (const m of merchants) {
     for (const [code, years] of [
@@ -142,7 +148,7 @@ export function awardDueAnniversaries(db: DB, settings: ProgramSettings, now = n
     ] as const) {
       const due = new Date(m.member_since);
       due.setUTCFullYear(due.getUTCFullYear() + years);
-      if (due <= now && awardMilestone(db, m.id, code, settings, due.toISOString())) awarded += 1;
+      if (due <= now && (await awardMilestone(db, m.id, code, settings, due.toISOString()))) awarded += 1;
     }
   }
   return awarded;

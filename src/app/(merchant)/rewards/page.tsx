@@ -9,9 +9,9 @@ export const metadata = { title: "Rewards catalog" };
 
 export default async function RewardsPage() {
   const user = await requireMerchantPage();
-  const { db, account, tier } = loadMerchantContext(user.merchantId);
+  const { db, account, tier } = await loadMerchantContext(user.merchantId);
   const ctx = { tier: tier.current.id, available: account.available };
-  const items = listRewards(db).map((reward) => ({ reward, availability: availabilityFor(reward, ctx) }));
+  const items = (await listRewards(db)).map((reward) => ({ reward, availability: availabilityFor(reward, ctx) }));
   return (
     <>
       <PageHeader

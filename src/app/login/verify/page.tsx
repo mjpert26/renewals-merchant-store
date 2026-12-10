@@ -16,7 +16,7 @@ const MESSAGES = {
 export default async function VerifySignInPage({ searchParams }: { searchParams: Promise<{ token?: string | string[] }> }) {
   const { token: raw } = await searchParams;
   const token = typeof raw === "string" ? raw : "";
-  const status = inspectLoginToken(getDb(), token);
+  const status = await inspectLoginToken(await getDb(), token);
 
   return (
     <div className="flex min-h-dvh items-center justify-center px-5 py-10">

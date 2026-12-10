@@ -12,9 +12,9 @@ export const metadata = { title: "Points activity" };
 
 export default async function ActivityPage() {
   const user = await requireMerchantPage();
-  const { db, merchant, account, settings } = loadMerchantContext(user.merchantId);
-  const entries = listLedger(db, merchant.id);
-  const pendingFundings = listFundingEvents(db, merchant.id).filter((f) => f.status === "pending");
+  const { db, merchant, account, settings } = await loadMerchantContext(user.merchantId);
+  const entries = await listLedger(db, merchant.id);
+  const pendingFundings = (await listFundingEvents(db, merchant.id)).filter((f) => f.status === "pending");
 
   return (
     <>

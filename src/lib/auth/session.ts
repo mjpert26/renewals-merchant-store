@@ -10,14 +10,16 @@ import { SESSION_COOKIE, SESSION_TTL_SECONDS, createToken, verifyToken } from ".
 
 type UserRow = { id: string; email: string; name: string; role: "merchant" | "admin"; title: string | null; merchant_id: string | null };
 
-function findUser(id: string): User | null {
-  const row = getDb().prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined;
+async function findUser(id: string): Promise<User | null> {
+  const db = await getDb();
+  const row = await db.get<UserRow>("SELECT * FROM users WHERE id = ?", id);
   if (!row) return null;
   return { id: row.id, email: row.email, name: row.name, role: row.role, title: row.title, merchantId: row.merchant_id };
 }
 
-export function listDemoUsers(): User[] {
-  return (getDb().prepare("SELECT * FROM users ORDER BY role DESC, name").all() as UserRow[]).map((row) => ({
+export async function listDemoUsers(): Promise<User[]> {
+  const db = await getDb();
+  return (await db.all<UserRow>("SELECT * FROM users ORDER BY role DESC, name")).map((row) => ({
     id: row.id,
     email: row.email,
     name: row.name,
@@ -36,7 +38,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
 });
 
 export async function startSession(userId: string) {
-  if (!findUser(userId)) throw new DomainError("not_found", "That demo account does not exist.");
+  if (!(await findUser(userId))) throw new DomainError("not_found", "That demo account does not exist.");
   (await cookies()).set(SESSION_COOKIE, createToken(userId), {
     httpOnly: true,
     sameSite: "lax",

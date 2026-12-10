@@ -13,10 +13,10 @@ export const metadata = { title: "Member benefits" };
 
 export default async function BenefitsPage() {
   const user = await requireMerchantPage();
-  const { db, merchant, account, tier, settings } = loadMerchantContext(user.merchantId);
+  const { db, merchant, account, tier, settings } = await loadMerchantContext(user.merchantId);
   const tiers = [...settings.tiers].sort((a, b) => a.threshold - b.threshold);
   const currentIndex = tiers.findIndex((t) => t.id === tier.current.id);
-  const milestones = milestoneStatuses(db, merchant, settings);
+  const milestones = await milestoneStatuses(db, merchant, settings);
 
   return (
     <>

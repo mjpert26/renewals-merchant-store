@@ -5,10 +5,10 @@ import { getMerchantSummary } from "@/lib/domain/merchants";
 import { getSettings } from "@/lib/domain/settings-store";
 
 /** Per-request merchant context shared by the layout and pages. */
-export const loadMerchantContext = cache((merchantId: string) => {
-  const db = getDb();
-  const summary = getMerchantSummary(db, merchantId);
-  const settings = getSettings(db);
+export const loadMerchantContext = cache(async (merchantId: string) => {
+  const db = await getDb();
+  const summary = await getMerchantSummary(db, merchantId);
+  const settings = await getSettings(db);
   return { db, settings, ...summary };
 });
 

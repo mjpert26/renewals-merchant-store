@@ -27,16 +27,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function RewardDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const user = await requireMerchantPage();
-  const { db, merchant, account, tier, settings } = loadMerchantContext(user.merchantId);
-  const reward = getReward(db, slug);
+  const { db, merchant, account, tier, settings } = await loadMerchantContext(user.merchantId);
+  const reward = await getReward(db, slug);
   if (!reward) notFound();
 
   const ctx = { tier: tier.current.id, available: account.available };
   const availability = availabilityFor(reward, ctx);
   const DeliveryIcon = DELIVERY_ICONS[reward.deliveryMethod];
-  const related = listRewards(db)
+  const allRewards = await listRewards(db);
+  const related = allRewards
     .filter((r) => r.id !== reward.id && r.category === reward.category)
-    .concat(listRewards(db).filter((r) => r.id !== reward.id && r.category !== reward.category && r.featured))
+    .concat(allRewards.filter((r) => r.id !== reward.id && r.category !== reward.category && r.featured))
     .slice(0, 4);
   const tierNames = Object.fromEntries(settings.tiers.map((t) => [t.id, { name: t.name, threshold: t.threshold }]));
 

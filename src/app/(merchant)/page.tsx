@@ -24,14 +24,14 @@ export const metadata = { title: "Overview" };
 
 export default async function OverviewPage() {
   const user = await requireMerchantPage();
-  const { db, merchant, account, tier, settings, fundedDeals } = loadMerchantContext(user.merchantId);
-  const rewards = listRewards(db);
+  const { db, merchant, account, tier, settings, fundedDeals } = await loadMerchantContext(user.merchantId);
+  const rewards = await listRewards(db);
   const ctx = { tier: tier.current.id, available: account.available };
   const withAvailability = rewards.map((r) => ({ reward: r, availability: availabilityFor(r, ctx) }));
-  const ledger = listLedger(db, merchant.id);
-  const claims = listRedemptions(db, { merchantId: merchant.id });
+  const ledger = await listLedger(db, merchant.id);
+  const claims = await listRedemptions(db, { merchantId: merchant.id });
   const activeClaims = claims.filter((c) => c.status !== "canceled" && c.status !== "failed");
-  const milestones = milestoneStatuses(db, merchant, settings);
+  const milestones = await milestoneStatuses(db, merchant, settings);
 
   // Next step: the most valuable reward the merchant can claim right now,
   // preferring featured rewards. Falls back to the closest one within reach.
@@ -52,7 +52,7 @@ export default async function OverviewPage() {
   const showAnniversary =
     anniversary &&
     isWithinDays(anniversary.achievedAt!, 90) &&
-    !isDismissed(db, merchant.id, "anniversary_1");
+    !(await isDismissed(db, merchant.id, "anniversary_1"));
 
   const pendingFunding = ledger.find((e) => e.type === "earn_pending");
 

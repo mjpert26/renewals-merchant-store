@@ -21,7 +21,7 @@ export async function signInAsDemoUser(userId: string): Promise<ActionResult> {
   } catch (error) {
     return toActionError(error);
   }
-  const role = (getDb().prepare("SELECT role FROM users WHERE id = ?").get(userId) as { role: string }).role;
+  const role = (await (await getDb()).get<{ role: string }>("SELECT role FROM users WHERE id = ?", userId))!.role;
   redirect(role === "admin" ? "/admin" : "/");
 }
 
@@ -33,9 +33,9 @@ export async function signOut() {
 export async function redeemAction(input: unknown): Promise<ActionResult<{ redemptionId: string; reference: string; duplicate: boolean }>> {
   try {
     const user = await requireMerchant();
-    const db = getDb();
+    const db = await getDb();
     // merchantId always comes from the session, never from the client.
-    const { redemption, duplicate } = redeemReward(db, user.merchantId, input, toActor(user));
+    const { redemption, duplicate } = await redeemReward(db, user.merchantId, input, toActor(user));
     if (!duplicate) {
       await submitToFulfillment(db, redemption.id);
       deliverCrmTasksSoon();
@@ -51,7 +51,7 @@ export async function redeemAction(input: unknown): Promise<ActionResult<{ redem
 export async function requestBalanceReviewAction(): Promise<ActionResult<{ alreadyRequested: boolean }>> {
   try {
     const user = await requireMerchant();
-    const { duplicate } = enqueueBalanceReviewTask(getDb(), user.merchantId);
+    const { duplicate } = await enqueueBalanceReviewTask(await getDb(), user.merchantId);
     if (!duplicate) deliverCrmTasksSoon();
     return { ok: true, data: { alreadyRequested: duplicate } };
   } catch (error) {
@@ -62,7 +62,7 @@ export async function requestBalanceReviewAction(): Promise<ActionResult<{ alrea
 export async function submitReferralAction(input: unknown): Promise<ActionResult<{ businessName: string }>> {
   try {
     const user = await requireMerchant();
-    const referral = submitReferral(getDb(), user.merchantId, input, toActor(user));
+    const referral = await submitReferral(await getDb(), user.merchantId, input, toActor(user));
     revalidatePath("/referrals");
     return { ok: true, data: { businessName: referral.businessName } };
   } catch (error) {
@@ -73,7 +73,7 @@ export async function submitReferralAction(input: unknown): Promise<ActionResult
 export async function savePreferencesAction(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireMerchant();
-    savePreferences(getDb(), user.merchantId, input);
+    await savePreferences(await getDb(), user.merchantId, input);
     return { ok: true, data: undefined };
   } catch (error) {
     return toActionError(error);
@@ -83,7 +83,7 @@ export async function savePreferencesAction(input: unknown): Promise<ActionResul
 export async function requestCallbackAction(input: unknown): Promise<ActionResult<{ preferredTime: string }>> {
   try {
     const user = await requireMerchant();
-    const request = requestCallback(getDb(), user.merchantId, input);
+    const request = await requestCallback(await getDb(), user.merchantId, input);
     return { ok: true, data: { preferredTime: request.preferredTime } };
   } catch (error) {
     return toActionError(error);
@@ -96,7 +96,7 @@ export async function dismissNoticeAction(key: string): Promise<ActionResult> {
   try {
     const user = await requireMerchant();
     if (!DISMISSIBLE.test(key)) throw new DomainError("invalid_input", "Unknown notice.");
-    dismiss(getDb(), user.merchantId, key);
+    await dismiss(await getDb(), user.merchantId, key);
     revalidatePath("/");
     return { ok: true, data: undefined };
   } catch (error) {

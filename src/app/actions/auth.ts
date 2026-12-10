@@ -34,7 +34,7 @@ export async function requestSignInLinkAction(rawEmail: string): Promise<ActionR
     if (!canEmail && !isDemoMode()) {
       throw new DomainError("not_configured", "Email sign-in is not set up yet. Please contact your Big Think Capital rep.");
     }
-    const created = createLoginToken(getDb(), email);
+    const created = await createLoginToken(await getDb(), email);
     if (!created) return { ok: true, data: {} };
     const link = `${await appOrigin()}/login/verify?token=${encodeURIComponent(created.token)}`;
     if (canEmail) {
@@ -51,10 +51,10 @@ export async function requestSignInLinkAction(rawEmail: string): Promise<ActionR
 export async function completeSignInAction(token: string): Promise<ActionResult> {
   let role: string;
   try {
-    const db = getDb();
-    const userId = consumeLoginToken(db, token);
+    const db = await getDb();
+    const userId = await consumeLoginToken(db, token);
     await startSession(userId);
-    role = (db.prepare("SELECT role FROM users WHERE id = ?").get(userId) as { role: string }).role;
+    role = (await db.get<{ role: string }>("SELECT role FROM users WHERE id = ?", userId))!.role;
   } catch (error) {
     return toActionError(error);
   }

@@ -12,10 +12,10 @@ export const metadata = { title: "Referrals & callbacks" };
 
 export default async function AdminReferralsPage() {
   await requireAdminPage();
-  const db = getDb();
-  const referrals = listReferrals(db);
-  const callbacks = listSupportRequests(db);
-  const names = merchantNames();
+  const db = await getDb();
+  const referrals = await listReferrals(db);
+  const callbacks = await listSupportRequests(db);
+  const names = await merchantNames();
 
   return (
     <>

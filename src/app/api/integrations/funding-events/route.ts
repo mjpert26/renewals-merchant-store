@@ -36,21 +36,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid body." }, { status: 400 });
   }
 
-  const db = getDb();
-  const results = parsed.data.events.map((raw) => {
+  const db = await getDb();
+  const results: Array<
+    | { externalId: string; status: string; points: number; pending: boolean }
+    | { externalId: string | null; status: string; error: string }
+  > = [];
+  // Sequential on purpose: each event is its own write transaction.
+  for (const raw of parsed.data.events) {
     const payload = raw as unknown as FundingEventPayload;
     try {
-      const { event, duplicate } = recordFundingEvent(db, toFundingEventInput(parsed.data.source, payload), {
+      const { event, duplicate } = await recordFundingEvent(db, toFundingEventInput(parsed.data.source, payload), {
         actor: { id: `integration:${parsed.data.source}`, name: `${parsed.data.source} integration` },
         payload: raw,
       });
-      return { externalId: payload.externalId, status: duplicate ? "duplicate" : "created", points: event.points, pending: event.status === "pending" };
+      results.push({ externalId: payload.externalId, status: duplicate ? "duplicate" : "created", points: event.points, pending: event.status === "pending" });
     } catch (error) {
       const message = error instanceof DomainError ? error.message : "Unexpected error";
       if (!(error instanceof DomainError)) console.error(error);
-      return { externalId: payload.externalId ?? null, status: "error", error: message };
+      results.push({ externalId: payload.externalId ?? null, status: "error", error: message });
     }
-  });
+  }
   const failed = results.filter((r) => r.status === "error").length;
   return NextResponse.json({ results }, { status: failed === results.length ? 422 : failed ? 207 : 200 });
 }
